@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
-from app.api.errors import RateLimitExceededError
+from app.api.errors import RateLimitExceededError, SessionBudgetExceededError
 from app.database.repository import (
     ClaimRepository,
     ContradictionRepository,
@@ -25,6 +25,21 @@ def _fast_router() -> llm_module.LLMRouter:
     router = llm_module.LLMRouter()
     router._retry_base_delay = 0.0
     return router
+
+
+def test_configure_session_overrides_the_call_and_context_budgets() -> None:
+    """A depth profile lifts one session's ceiling without touching another's."""
+    router = _fast_router()
+    router.configure_session("deep", max_calls=2, max_context_chars=100)
+
+    usage = router.usage("deep")
+    assert usage["max_calls"] == 2
+    assert usage["max_context_chars"] == 100
+    # The global defaults still describe a session nobody configured.
+    assert router.usage("other")["max_calls"] == llm_module.settings.LLM_MAX_CALLS_PER_SESSION
+
+    with pytest.raises(SessionBudgetExceededError):
+        router._reserve("deep", "x" * 200, None)
 
 
 @pytest.mark.asyncio

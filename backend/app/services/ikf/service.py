@@ -10,7 +10,7 @@ away from the evidence it claims to describe.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -196,7 +196,7 @@ async def build_knowledge_index(
     runs, so resolution improves as the project is used rather than restarting from
     nothing every time.
     """
-    reference = now or datetime.now(timezone.utc)
+    reference = now or datetime.now(UTC)
 
     claims = await ClaimRepository(db).get_by_session(session_id)
     # Sources are needed for provenance detail (type, credibility, date) even when a

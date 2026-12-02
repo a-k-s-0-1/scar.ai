@@ -11,6 +11,8 @@ looks denser than the evidence behind it:
   those sources are independent, and when it was extracted.
 """
 
+from typing import Any
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import Claim, KnowledgeNode
@@ -155,7 +157,7 @@ class KnowledgeFusion:
         repo: KnowledgeRepository,
         edge_id: str,
         claim: Claim,
-        links: list[object],
+        links: list[Any],
     ) -> None:
         """Attach the claim's sources to its edge.
 

@@ -23,7 +23,7 @@ The rules are pure and reuse the IKF layer's disagreement test, so a claim is ne
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 from app.services.ikf.claim_versioning import values_disagree
@@ -94,11 +94,12 @@ class ClaimVersionRecord:
     @property
     def sort_year(self) -> int:
         """The most specific year this version speaks about, 0 when unknown."""
-        return int(self.valid_to or self.valid_from or 0)
+        year = self.valid_to if self.valid_to is not None else self.valid_from
+        return int(year) if year is not None else 0
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
+    return datetime.now(UTC).isoformat()
 
 
 def _overlaps(left: dict[str, Any], right: dict[str, Any]) -> bool:
@@ -112,7 +113,12 @@ def _overlaps(left: dict[str, Any], right: dict[str, Any]) -> bool:
     left_end = left.get("valid_to") or left.get("valid_from")
     right_start = right.get("valid_from") or right.get("valid_to")
     right_end = right.get("valid_to") or right.get("valid_from")
-    if left_start is None or right_start is None:
+    if (
+        left_start is None
+        or left_end is None
+        or right_start is None
+        or right_end is None
+    ):
         return False
     return int(left_start) <= int(right_end) and int(right_start) <= int(left_end)
 

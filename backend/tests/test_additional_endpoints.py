@@ -4,6 +4,7 @@ import pytest
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.api.schemas.research import ResearchQuestionInput
 from app.database.repository import (
     ClaimRepository,
     ContradictionRepository,
@@ -114,7 +115,30 @@ async def test_session_response_exposes_depth_profile(
     assert res.status_code == 200
     body = res.json()
     assert body["max_iterations"] == 8
-    assert body["estimated_time_seconds"] == 480
+    assert body["estimated_time_seconds"] == 1800
+
+
+def test_time_budget_is_lifted_to_the_depth_floor() -> None:
+    """A stale 10-minute deep request runs with the deep budget (24 minutes)."""
+    request = ResearchQuestionInput(
+        question="Which grid-scale storage chemistries survive 2030 cost curves?",
+        depth="deep",
+        max_research_time_minutes=10,
+    )
+    assert request.max_research_time_minutes == 30
+
+    standard = ResearchQuestionInput(
+        question="Which grid-scale storage chemistries survive 2030 cost curves?"
+    )
+    assert standard.max_research_time_minutes == 14
+    assert (
+        ResearchQuestionInput(
+            question="Which grid-scale storage chemistries survive 2030 cost curves?",
+            depth="deep",
+            max_research_time_minutes=30,
+        ).max_research_time_minutes
+        == 30
+    )
 
 
 @pytest.mark.asyncio

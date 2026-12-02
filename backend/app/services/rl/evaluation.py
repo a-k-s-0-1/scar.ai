@@ -307,7 +307,7 @@ def _aggregate(
     counterfactual = [step for step in steps if not step.executed]
     unestimable = [step for step in counterfactual if step.reward is None]
 
-    rewards = [float(step.reward) for step in rewarded]
+    rewards = [float(r) for step in rewarded if (r := step.reward) is not None]
     gains = [step.information_gain for step in executed]
     coverage_gain = sum(
         max(0.0, step.coverage_after - step.coverage_before) for step in executed

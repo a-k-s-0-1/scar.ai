@@ -1,7 +1,7 @@
 """SQLAlchemy 2.0 ORM Models for Research Agent."""
 
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any, Optional
 
 from sqlalchemy import (
@@ -21,7 +21,7 @@ from sqlalchemy.types import JSON
 
 def utc_now() -> datetime:
     """Return timezone-aware current UTC datetime."""
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def generate_uuid() -> str:

@@ -19,15 +19,15 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
-from enum import Enum
+from datetime import datetime, UTC
+from enum import StrEnum
 
 _WHITESPACE = re.compile(r"\s+")
 _NON_WORD = re.compile(r"[^\w\s]+", re.UNICODE)
 MAX_KEY_LENGTH = 240
 
 
-class MemoryKind(str, Enum):
+class MemoryKind(StrEnum):
     """What kind of knowledge an item holds.
 
     Kept coarse on purpose: the kind decides importance and lets a caller ask for
@@ -137,11 +137,11 @@ def age_days(moment: datetime | None, now: datetime | None = None) -> float:
     """Days since ``moment``, never negative (clock skew must not add weight)."""
     if moment is None:
         return 0.0
-    reference = now or datetime.now(timezone.utc)
+    reference = now or datetime.now(UTC)
     if moment.tzinfo is None:
-        moment = moment.replace(tzinfo=timezone.utc)
+        moment = moment.replace(tzinfo=UTC)
     if reference.tzinfo is None:
-        reference = reference.replace(tzinfo=timezone.utc)
+        reference = reference.replace(tzinfo=UTC)
     return max(0.0, (reference - moment).total_seconds() / 86_400)
 
 

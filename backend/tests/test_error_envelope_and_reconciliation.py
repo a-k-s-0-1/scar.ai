@@ -19,7 +19,8 @@ async def test_validation_error_uses_standard_envelope(client: AsyncClient) -> N
         json={
             "question": "Does an out-of-range timeout still fail cleanly today?",
             "depth": "deep",
-            "max_research_time_minutes": 20,
+            # 31 is above the schema's 30-minute ceiling, the out-of-range case.
+            "max_research_time_minutes": 31,
         },
     )
     assert res.status_code == 422

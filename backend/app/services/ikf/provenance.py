@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime
+from typing import Any
 from urllib.parse import urlparse
 
 SUPPORT_TYPES = ("supports", "refutes", "neutral")
@@ -194,7 +195,7 @@ def merge_provenance(existing: dict | None, incoming: dict) -> dict:
     if not existing:
         return _recompute(dict(incoming))
 
-    merged = {
+    merged: dict[str, Any] = {
         "source_ids": [],
         "domain_by_source": {},
         "supports_ids": [],

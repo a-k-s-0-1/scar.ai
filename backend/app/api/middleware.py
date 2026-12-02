@@ -24,7 +24,7 @@ _PROBE_PREFIXES = ("/health",)
 class RequestContextMiddleware(BaseHTTPMiddleware):
     """Attach a correlation ID to every request and log its outcome."""
 
-    async def dispatch(self, request: Request, call_next) -> Response:  # type: ignore[no-untyped-def]
+    async def dispatch(self, request: Request, call_next) -> Response:
         request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
         token = request_id_var.set(request_id)
         start = time.perf_counter()
@@ -44,7 +44,7 @@ class RequestContextMiddleware(BaseHTTPMiddleware):
                     f"in {elapsed_ms:.0f}ms [request_id={request_id}]"
                 )
 
-    async def __call__(self, scope, receive, send) -> None:  # type: ignore[no-untyped-def]
+    async def __call__(self, scope, receive, send) -> None:
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return

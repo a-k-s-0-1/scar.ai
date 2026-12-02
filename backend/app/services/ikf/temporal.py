@@ -14,7 +14,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 # Where a technology or market fact is roughly half as relevant again.
 # ~18 months is the point most of the fast-moving domains in the research set move
@@ -70,7 +70,12 @@ class ValidityWindow:
         left_end = self.end if self.end is not None else self.start
         right_start = other.start if other.start is not None else other.end
         right_end = other.end if other.end is not None else other.start
-        if None in (left_start, left_end, right_start, right_end):
+        if (
+            left_start is None
+            or left_end is None
+            or right_start is None
+            or right_end is None
+        ):
             return False
         return not (left_end < right_start or right_end < left_start)
 
@@ -135,11 +140,11 @@ def recency_score(
     if published_at is None:
         return UNKNOWN_DATE_SCORE
 
-    reference = now or datetime.now(timezone.utc)
+    reference = now or datetime.now(UTC)
     if published_at.tzinfo is None:
-        published_at = published_at.replace(tzinfo=timezone.utc)
+        published_at = published_at.replace(tzinfo=UTC)
     if reference.tzinfo is None:
-        reference = reference.replace(tzinfo=timezone.utc)
+        reference = reference.replace(tzinfo=UTC)
 
     age_days = max(0.0, (reference - published_at).total_seconds() / 86_400)
     decayed = 0.5 ** (age_days / half_life_days)

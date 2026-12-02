@@ -17,13 +17,13 @@ the whole change.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 from app.services.decision_engine import ActionType as JevActionType
 
 
-class PolicyAction(str, Enum):
+class PolicyAction(StrEnum):
     """Actions a research policy may select.
 
     The first four are V1's live actions and the only ones currently executable. The

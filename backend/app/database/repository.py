@@ -1,6 +1,6 @@
 """Repository data access layer with typed queries and atomic operations."""
 
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 from sqlalchemy import delete, func, select
@@ -63,7 +63,7 @@ class SessionRepository:
             user_id=user_id,
             status="initializing",
             current_iteration=0,
-            started_at=datetime.now(timezone.utc),
+            started_at=datetime.now(UTC),
         )
         self.db.add(session)
         await self.db.flush()
@@ -110,7 +110,7 @@ class SessionRepository:
         if error_message:
             session.error_message = error_message
         if status in ("completed", "stopped", "error"):
-            session.completed_at = datetime.now(timezone.utc)
+            session.completed_at = datetime.now(UTC)
         await self.db.flush()
         return session
 
@@ -141,7 +141,7 @@ class SessionRepository:
             session.report_data = report_data
             if mark_completed:
                 session.status = "completed"
-                session.completed_at = datetime.now(timezone.utc)
+                session.completed_at = datetime.now(UTC)
             await self.db.flush()
 
     async def delete(self, session_id: str) -> bool:

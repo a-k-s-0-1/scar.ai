@@ -1,6 +1,7 @@
 """General helper utilities for hashing, formatting, and calculations."""
 
 import hashlib
+from urllib.parse import urlparse
 
 
 def compute_content_hash(text: str) -> str:
@@ -12,9 +13,7 @@ def compute_content_hash(text: str) -> str:
 def compute_url_domain(url: str) -> str:
     """Extract lowercased domain hostname from URL string."""
     try:
-        from urllib.parse import urlparse
-
         parsed = urlparse(url)
         return parsed.netloc.lower()
-    except Exception:
+    except (TypeError, ValueError):
         return ""

@@ -13,8 +13,8 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
 
 async def verify_api_key(
+    settings: Annotated[Settings, Depends(get_settings)],
     api_key: Annotated[str | None, Security(api_key_header)] = None,
-    settings: Settings = Depends(get_settings),
 ) -> str:
     """Validate X-API-Key header against configured application key.
 

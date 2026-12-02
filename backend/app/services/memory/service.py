@@ -22,7 +22,7 @@ Design decisions worth stating:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 from app.config import get_settings
@@ -656,7 +656,7 @@ class LongTermMemory:
 
         Returns counts so the policy is observable rather than a silent deletion.
         """
-        reference = now or datetime.now(timezone.utc)
+        reference = now or datetime.now(UTC)
         threshold = self.settings.MEMORY_MIN_WEIGHT
         removed_decayed = 0
         removed_overflow = 0
@@ -716,7 +716,7 @@ class LongTermMemory:
             return [_to_record(item).to_dict() for item in items]
 
     async def stats(self, now: datetime | None = None) -> dict[str, Any]:
-        reference = now or datetime.now(timezone.utc)
+        reference = now or datetime.now(UTC)
         async with get_session_factory()() as db:
             repo = MemoryRepository(db)
             counts = await repo.kind_counts()

@@ -17,7 +17,7 @@ session: the recorder swallows and logs, and a missing/unreadable policy simply 
 
 from __future__ import annotations
 
-from datetime import timezone
+from datetime import UTC
 from typing import Any
 
 from sqlalchemy import select
@@ -524,7 +524,7 @@ class TrajectoryService:
                 and (hi is None or stamp <= hi)
             )
 
-        steps: list[dict[str, Any]] = []
+        steps = []
         # V1 performed an unconditional initial search before the first JEV
         # decision; rows older than that decision are its outcome, and that search
         # *is* iteration 1. Every later decision k was made at the end of iteration
@@ -561,8 +561,8 @@ class TrajectoryService:
             )
 
         for position, decision in enumerate(ordered):
-            action = (decision.selected_action or "SEARCH").upper()
-            if action == "STOP":
+            decision_action = (decision.selected_action or "SEARCH").upper()
+            if decision_action == "STOP":
                 # The loop ended on this decision; it executed nothing. It only
                 # makes the step before it terminal, which the unified loop's
                 # last-index rule already does.
@@ -581,7 +581,7 @@ class TrajectoryService:
             steps.append(
                 {
                     "iteration": decision.iteration_number + shift,
-                    "action_type": action,
+                    "action_type": decision_action,
                     "query": None,
                     "before_cut": before_cut,
                     "after_cut": after_cut,
@@ -1077,7 +1077,7 @@ def _as_utc(value: Any) -> Any:
     if value is None:
         return None
     if value.tzinfo is None:
-        return value.replace(tzinfo=timezone.utc)
+        return value.replace(tzinfo=UTC)
     return value
 
 
@@ -1093,7 +1093,7 @@ def _elapsed_seconds(started_at: Any, completed_at: Any) -> float:
     start = (
         started_at
         if started_at.tzinfo is not None
-        else started_at.replace(tzinfo=timezone.utc)
+        else started_at.replace(tzinfo=UTC)
     )
     if completed_at is None:
         end = utc_now()
@@ -1101,7 +1101,7 @@ def _elapsed_seconds(started_at: Any, completed_at: Any) -> float:
         end = (
             completed_at
             if completed_at.tzinfo is not None
-            else completed_at.replace(tzinfo=timezone.utc)
+            else completed_at.replace(tzinfo=UTC)
         )
     return max(0.0, (end - start).total_seconds())
 

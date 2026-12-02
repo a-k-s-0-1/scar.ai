@@ -3,7 +3,7 @@
 import asyncio
 import json
 import re
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -163,20 +163,22 @@ class ReportGenerator:
             )
 
         # LLM Synthesis Prompt
-        claims_text = "\n".join(
-            [
-                (
-                    f"- {c.claim} "
-                    f"(extractor: {c.confidence}; "
-                    f"evidence: {evidence_by_id[c.id].band}"
-                    f" from {evidence_by_id[c.id].provenance.independent_sources if evidence_by_id[c.id].provenance else 0}"
-                    f" independent source(s))"
-                )
-                if c.id in evidence_by_id
-                else f"- {c.claim} (extractor: {c.confidence})"
-                for c in claims[:25]
-            ]
-        )
+        claim_lines: list[str] = []
+        for claim in claims[:25]:
+            score = evidence_by_id.get(claim.id)
+            if score is None:
+                claim_lines.append(f"- {claim.claim} (extractor: {claim.confidence})")
+                continue
+            independence = (
+                score.provenance.independent_sources if score.provenance else 0
+            )
+            claim_lines.append(
+                f"- {claim.claim} "
+                f"(extractor: {claim.confidence}; "
+                f"evidence: {score.band} from {independence}"
+                f" independent source(s))"
+            )
+        claims_text = "\n".join(claim_lines)
         prompt = f"""Target Research Question: "{session.question}"
 Scope: {session.depth} depth, {session.geographic_scope} scope.
 
@@ -308,7 +310,7 @@ Synthesize the final answer into structured JSON with:
                 ),
                 "synthesis": synthesis_mode,
                 "retry_count": retry_count,
-                "generated_at": datetime.now(timezone.utc).isoformat(),
+                "generated_at": datetime.now(UTC).isoformat(),
             },
         }
 

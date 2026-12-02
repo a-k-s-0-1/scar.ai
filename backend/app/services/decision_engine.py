@@ -5,7 +5,7 @@ Logs state and reward data for future RL policy replacement.
 """
 
 from dataclasses import asdict, dataclass, field
-from enum import Enum
+from enum import StrEnum
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -13,6 +13,7 @@ from app.database.models import Decision
 from app.database.repository import (
     DecisionRepository,
 )
+from app.services.depth_config import StopPolicy
 from app.services.metrics import compute_reward_signal
 from app.utils.logger import logger
 
@@ -27,8 +28,22 @@ WEAK_PLATEAU_COVERAGE = 0.55
 MARGINAL_COVERAGE_DELTA = 0.03
 PLATEAU_PATIENCE = 3
 
+#: V1 thresholds, kept as the default so a caller that does not pass a policy
+#: behaves exactly as before. The calibrated per-depth policies live in
+#: ``depth_config`` and are what real runs use.
+DEFAULT_STOP_POLICY = StopPolicy(
+    novelty_plateau_gain=NOVELTY_PLATEAU_GAIN,
+    diminishing_gain=DIMINISHING_GAIN,
+    coverage_floor=COVERAGE_FLOOR,
+    convergence_coverage=CONVERGENCE_COVERAGE,
+    weak_plateau_coverage=WEAK_PLATEAU_COVERAGE,
+    marginal_coverage_delta=MARGINAL_COVERAGE_DELTA,
+    plateau_patience=PLATEAU_PATIENCE,
+    min_iterations=1,
+)
 
-class ActionType(str, Enum):
+
+class ActionType(StrEnum):
     """Actions the research loop orchestrator can select."""
 
     SEARCH = "SEARCH"
@@ -82,8 +97,9 @@ class KnowledgeState:
 class DecisionEngine:
     """Evaluates session knowledge state and chooses next optimal orchestrator action."""
 
-    def __init__(self, session_id: str) -> None:
+    def __init__(self, session_id: str, policy: StopPolicy | None = None) -> None:
         self.session_id = session_id
+        self.policy = policy or DEFAULT_STOP_POLICY
 
     def select_action(self, state: KnowledgeState) -> tuple[ActionType, str]:
         """Core JEV heuristic decision policy.
@@ -120,17 +136,17 @@ class DecisionEngine:
             )
 
         # If knowledge coverage is low, continue primary search
-        if state.coverage_estimate < COVERAGE_FLOOR:
+        if state.coverage_estimate < self.policy.coverage_floor:
             return (
                 ActionType.SEARCH,
-                f"Topic coverage ({int(state.coverage_estimate * 100)}%) is below threshold ({int(COVERAGE_FLOOR * 100)}%). Executing search.",
+                f"Topic coverage ({int(state.coverage_estimate * 100)}%) is below threshold ({int(self.policy.coverage_floor * 100)}%). Executing search.",
             )
 
         # Stagnation: the last iteration produced no new sources, claims or entities. This
         # means search is returning material already covered, so another round would spend
         # model calls for nothing regardless of how high the coverage ratio is.
         if (
-            state.iteration >= 2
+            state.iteration >= max(2, self.policy.min_iterations)
             and state.new_sources_last_iteration == 0
             and state.new_claims_last_iteration == 0
             and state.new_nodes_last_iteration == 0
@@ -149,7 +165,7 @@ class DecisionEngine:
         if (
             state.facet_gaps
             and state.iteration < state.max_iterations - 1
-            and state.plateau_iterations < PLATEAU_PATIENCE
+            and state.plateau_iterations < self.policy.plateau_patience
         ):
             return (
                 ActionType.EXPAND_QUERY,
@@ -165,10 +181,10 @@ class DecisionEngine:
         # terminate the session; a single low-gain iteration first gets one gap-directed
         # expansion to prove the plateau is real rather than a bad query.
         if (
-            state.iteration >= 3
-            and state.information_gain < NOVELTY_PLATEAU_GAIN
-            and state.previous_information_gain < NOVELTY_PLATEAU_GAIN
-            and state.coverage_estimate >= CONVERGENCE_COVERAGE
+            state.iteration >= max(3, self.policy.min_iterations)
+            and state.information_gain < self.policy.novelty_plateau_gain
+            and state.previous_information_gain < self.policy.novelty_plateau_gain
+            and state.coverage_estimate >= self.policy.convergence_coverage
         ):
             return (
                 ActionType.STOP,
@@ -180,15 +196,15 @@ class DecisionEngine:
         # has stopped moving. Continue only while the question is still measurably
         # improving, otherwise the run grinds to the iteration cap for no new evidence.
         if (
-            state.iteration >= 3
-            and state.plateau_iterations >= PLATEAU_PATIENCE
-            and state.information_gain < DIMINISHING_GAIN
-            and state.coverage_estimate >= WEAK_PLATEAU_COVERAGE
+            state.iteration >= max(3, self.policy.min_iterations)
+            and state.plateau_iterations >= self.policy.plateau_patience
+            and state.information_gain < self.policy.diminishing_gain
+            and state.coverage_estimate >= self.policy.weak_plateau_coverage
             and (state.coverage_estimate - state.previous_coverage)
-            < MARGINAL_COVERAGE_DELTA
+            < self.policy.marginal_coverage_delta
         ):
-            gain_floor = int(DIMINISHING_GAIN * 100)
-            delta_floor = int(MARGINAL_COVERAGE_DELTA * 100)
+            gain_floor = int(self.policy.diminishing_gain * 100)
+            delta_floor = int(self.policy.marginal_coverage_delta * 100)
             coverage_pct = int(state.coverage_estimate * 100)
             return (
                 ActionType.STOP,

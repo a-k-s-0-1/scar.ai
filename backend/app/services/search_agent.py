@@ -50,7 +50,7 @@ def estimate_source_credibility(url: str) -> float:
             return score
 
     # TLD heuristics
-    if domain.endswith(".edu") or domain.endswith(".gov") or domain.endswith(".mil"):
+    if domain.endswith((".edu", ".gov", ".mil")):
         return 0.90
     if domain.endswith(".org"):
         return 0.70
@@ -100,9 +100,7 @@ class SearchAgent:
             pub_date: datetime | None = None
             if item.get("published_date"):
                 try:
-                    pub_date = datetime.fromisoformat(
-                        item["published_date"].replace("Z", "+00:00")
-                    )
+                    pub_date = datetime.fromisoformat(item["published_date"])
                 except Exception:
                     pub_date = None
 

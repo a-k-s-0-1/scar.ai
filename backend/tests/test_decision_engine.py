@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 import pytest
 
+from app.services.depth_config import get_depth_profile
 from app.services.decision_engine import ActionType, DecisionEngine, KnowledgeState
 
 STATE_DEFAULTS: dict[str, object] = {
@@ -238,6 +239,41 @@ def test_plateau_stops_only_after_a_corrective_iteration(
 
     assert first_action == ActionType.EXPAND_QUERY
     assert second_action == ActionType.STOP
+
+
+def _plateaued_state(state_factory: Callable[..., KnowledgeState], **overrides: object) -> KnowledgeState:
+    """A run whose gains and coverage have both flattened, the convergence signal."""
+    return state_factory(
+        coverage_estimate=0.88,
+        information_gain=0.05,
+        previous_information_gain=0.05,
+        plateau_iterations=4,
+        **overrides,
+    )
+
+
+def test_deep_policy_holds_a_plateau_open_until_the_eighth_iteration(
+    state_factory: Callable[..., KnowledgeState],
+) -> None:
+    """Measured run b96a6807 stopped at 7/8 on diminishing returns; now it digs on."""
+    deep = DecisionEngine("deep", policy=get_depth_profile("deep").stop_policy)
+
+    action, _ = deep.select_action(
+        _plateaued_state(state_factory, iteration=7, max_iterations=8)
+    )
+    assert action == ActionType.SEARCH
+
+
+def test_standard_policy_holds_a_plateau_open_until_the_fifth_iteration(
+    state_factory: Callable[..., KnowledgeState],
+) -> None:
+    """A standard run spends all five iterations; only the cap ends it."""
+    standard = DecisionEngine("std", policy=get_depth_profile("standard").stop_policy)
+
+    action, _ = standard.select_action(
+        _plateaued_state(state_factory, iteration=4, max_iterations=5)
+    )
+    assert action == ActionType.SEARCH
 
 
 def test_recorded_session_trajectory_never_triggers_convergence(

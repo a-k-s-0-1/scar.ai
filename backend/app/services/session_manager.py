@@ -1,9 +1,9 @@
 """Session manager handling research session lifecycles."""
 
-from datetime import datetime, timezone
-from typing import Any
+from datetime import datetime, UTC
+from typing import Any, cast
 
-from sqlalchemy import update
+from sqlalchemy import CursorResult, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import ResearchSession
@@ -67,11 +67,13 @@ class SessionManager:
             .values(
                 status="error",
                 error_message="Interrupted by server restart.",
-                completed_at=datetime.now(timezone.utc),
+                completed_at=datetime.now(UTC),
             )
         )
         await db.commit()
-        interrupted = result.rowcount or 0
+        # ``execute`` is annotated as returning Result, which has no rowcount; an
+        # UPDATE always yields a CursorResult at runtime.
+        interrupted = cast(CursorResult[Any], result).rowcount or 0
         if interrupted:
             logger.warning(
                 f"Reconciled {interrupted} session(s) left running by a previous process."

@@ -20,7 +20,6 @@ from app.integrations.llm_router import llm_router
 from app.services.claim_extractor import ClaimExtractor
 from app.services.contradiction_detector import ContradictionDetector
 from app.services.decision_engine import (
-    NOVELTY_PLATEAU_GAIN,
     ActionType,
     DecisionEngine,
     KnowledgeState,
@@ -98,6 +97,16 @@ class ResearchOrchestrator:
 
         profile = get_depth_profile(session.depth)
         max_iterations = profile.max_iterations
+        # Calibrated thresholds for this depth: a deep run may not converge
+        # before six of its eight iterations (see depth_config).
+        stop_policy = profile.stop_policy
+        # Recorded deep runs hit the shared 150-call budget around iteration
+        # six, so the session's ceiling comes from its depth profile.
+        llm_router.configure_session(
+            self.session_id,
+            max_calls=profile.llm_call_budget,
+            max_context_chars=profile.llm_context_char_budget,
+        )
         current_query = session.question
         # Which dimension of the question the current query is meant to fill, so
         # the search outcome can be attributed back to that facet.
@@ -110,8 +119,11 @@ class ResearchOrchestrator:
         plateau_iterations = 0
         last_verified_signature: frozenset[tuple[str, str]] | None = None
 
+        # The search quota scales with the evidence the depth profile expects,
+        # so a deep run is not refused a query the standard profile would allow.
         search_agent = SearchAgent(
-            self.session_id, max_queries=session.min_sources_required * 3
+            self.session_id,
+            max_queries=max(session.min_sources_required, profile.target_sources) * 3,
         )
         # ─── V2 2.3 / 2.7 — offline learning hooks ────────────────────────────
         # The recorder writes one state/action/reward/next-state transition per
@@ -137,7 +149,7 @@ class ResearchOrchestrator:
         claim_extractor = ClaimExtractor(self.session_id)
         knowledge_fusion = KnowledgeFusion(self.session_id)
         contradiction_detector = ContradictionDetector(self.session_id)
-        decision_engine = DecisionEngine(self.session_id)
+        decision_engine = DecisionEngine(self.session_id, policy=stop_policy)
         report_generator = ReportGenerator(self.session_id)
         facet_planner = FacetPlanner(session.question, session.depth)
         search_memory = SearchMemory()
@@ -423,7 +435,7 @@ class ResearchOrchestrator:
                 # stopping policy needs to separate a real plateau from one bad query.
                 plateau_iterations = (
                     plateau_iterations + 1
-                    if info_gain < NOVELTY_PLATEAU_GAIN
+                    if info_gain < stop_policy.novelty_plateau_gain
                     else 0
                 )
 
@@ -510,6 +522,12 @@ class ResearchOrchestrator:
                         "budget_calls": usage["max_calls"],
                         "context_chars": usage["context_chars"],
                         "context_budget_chars": usage["max_context_chars"],
+                        # Where the calls actually ran, and why: without this a
+                        # provider outage silently moves the whole run to the
+                        # expensive tier and nothing in the stream says so.
+                        "llm_routing": usage["routing"],
+                        "llm_fallbacks": usage["fallbacks"],
+                        "llm_route_plan": usage["last_plan"],
                     },
                 )
 
@@ -673,6 +691,9 @@ class ResearchOrchestrator:
                 "budget_calls": usage["max_calls"],
                 "context_chars": usage["context_chars"],
                 "context_budget_chars": usage["max_context_chars"],
+                "llm_routing": usage["routing"],
+                "llm_fallbacks": usage["fallbacks"],
+                "llm_route_plan": usage["last_plan"],
             },
         )
 

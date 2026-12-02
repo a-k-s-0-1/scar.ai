@@ -3,7 +3,9 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.services.depth_config import resolve_time_budget_minutes
 
 DepthType = Literal["shallow", "standard", "deep"]
 FormatType = Literal["report", "bullet_points", "briefing"]
@@ -41,10 +43,10 @@ class ResearchQuestionInput(BaseModel):
         description="Optional timeframe constraint, e.g. 'past_year', 'past_month', 'all_time'",
     )
     max_research_time_minutes: int = Field(
-        default=5,
+        default=12,
         ge=1,
-        le=10,
-        description="Maximum execution time in minutes before stopping",
+        le=30,
+        description="Maximum execution time in minutes before stopping (lifted to the depth floor)",
     )
     min_sources_required: int = Field(
         default=10,
@@ -66,6 +68,19 @@ class ResearchQuestionInput(BaseModel):
         if len(cleaned.split()) < 3:
             raise ValueError("Research question must contain at least 3 words.")
         return cleaned
+
+    @model_validator(mode="after")
+    def lift_time_budget_to_depth(self) -> "ResearchQuestionInput":
+        """A deep run needs its depth profile's minutes, not a stale client cap.
+
+        Recorded deep runs stopped at 2, 4 and 6 of 8 iterations on the old
+        10-minute cap; the profile's budget is the floor, and a larger explicit
+        request is still honoured.
+        """
+        self.max_research_time_minutes = resolve_time_budget_minutes(
+            self.depth, self.max_research_time_minutes
+        )
+        return self
 
 
 class ResearchSessionResponse(BaseModel):

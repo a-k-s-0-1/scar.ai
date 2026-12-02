@@ -96,8 +96,8 @@ export function StateInspector({
         <StateField label="Duplicate claims" value={String(state.duplicate_count)} />
         <StateField label="Plateau iterations" value={String(state.plateau_iterations)} />
         <StateField label="LLM calls" value={String(state.llm_calls)} />
-        <StateField label="Previous action" value={state.previous_action ?? "—"} mono />
-        <StateField label="Previous reward" value={state.previous_reward != null ? bold(state.previous_reward) : "—"} />
+        <StateField label="Previous action" value={state.previous_action ?? "-"} mono />
+        <StateField label="Previous reward" value={state.previous_reward != null ? bold(state.previous_reward) : "-"} />
       </div>
 
       {/* unresolved gaps */}
@@ -143,7 +143,7 @@ export function StateInspector({
       <div style={{ marginBottom: 16 }}>
         <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginBottom: 4 }}>Current query</div>
         <div style={{ fontSize: "0.82rem", color: "var(--text-primary)", wordBreak: "break-word" }}>
-          {state.current_query ?? "—"}
+          {state.current_query ?? "-"}
         </div>
       </div>
 

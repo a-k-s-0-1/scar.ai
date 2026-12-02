@@ -264,7 +264,7 @@ export function DecisionInspector({ sessionId, className = "" }: DecisionInspect
                     <div>
                       <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginBottom: 2 }}>Reasoning</div>
                       <div style={{ fontSize: "0.78rem", color: "var(--text-secondary)", maxWidth: 420 }}>
-                        {entry.jev_reasoning ?? "—"}
+                        {entry.jev_reasoning ?? "-"}
                       </div>
                     </div>
                   </div>

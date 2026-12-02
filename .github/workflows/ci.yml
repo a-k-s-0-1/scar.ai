@@ -8,8 +8,10 @@ on:
 
 jobs:
   backend:
-    name: Backend Tests & Lint
+    name: Backend Tests, Lint, Types & Migrations
     runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: sqlite+aiosqlite:///./ci-schema.db
     steps:
       - uses: actions/checkout@v4
 
@@ -25,13 +27,31 @@ jobs:
           pip install -r requirements.txt
           pip install -r requirements-dev.txt
 
+      - name: Lint
+        run: |
+          cd backend
+          ruff check app
+
+      - name: Type check
+        run: |
+          cd backend
+          mypy app
+
+      # The same migrations a deployment runs, plus drift detection: models and
+      # migrations must agree, or PostgreSQL and development diverge silently.
+      - name: Migrations
+        run: |
+          cd backend
+          alembic upgrade head
+          alembic check
+
       - name: Run pytest
         run: |
           cd backend
-          pytest --cov=app --cov-report=term-missing
+          pytest --cov=app --cov-report=term-missing --cov-fail-under=87
 
   frontend:
-    name: Frontend Lint & Build
+    name: Frontend Lint, Tests & Build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -39,7 +59,9 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          # The tests import ./sessionStore.ts directly, which needs Node's
+          # native type stripping (22.6+); 20 would fail for the wrong reason.
+          node-version: "24"
           cache: "npm"
           cache-dependency-path: frontend/package-lock.json
 
@@ -52,3 +74,13 @@ jobs:
         run: |
           cd frontend
           npm run lint
+
+      - name: Test
+        run: |
+          cd frontend
+          npm test
+
+      - name: Build
+        run: |
+          cd frontend
+          npm run build

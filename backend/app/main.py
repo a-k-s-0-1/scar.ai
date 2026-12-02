@@ -5,7 +5,7 @@ Initializes middleware, routers, exception handlers, and lifespan lifecycle.
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import datetime, timezone
+from datetime import datetime, UTC
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -25,7 +25,7 @@ from app.api.routes.research import router as research_router
 from app.api.routes.sessions import router as sessions_router
 from app.api.routes.trajectory import router as trajectory_router
 from app.config import get_settings
-from app.database.session import async_session_maker, init_db
+from app.database.session import async_session_maker, prepare_database
 from app.integrations.cache_manager import cache_manager
 from app.services.event_recorder import record_session_event
 from app.services.session_manager import SessionManager
@@ -42,9 +42,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
         f"Starting Self-Correcting Agent for Research - SCAR Backend [{settings.ENVIRONMENT}]"
     )
 
-    # 1. Initialize database tables
+    # 1. Initialize database tables (create_all in development, Alembic elsewhere)
     try:
-        await init_db()
+        await prepare_database()
         logger.info("Database initialized successfully.")
     except Exception as e:
         logger.error(f"Database initialization failed: {e}")
@@ -112,7 +112,7 @@ async def health_check() -> dict:
     return {
         "status": "ok",
         "environment": settings.ENVIRONMENT,
-        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "timestamp": datetime.now(UTC).isoformat(),
         "version": "1.0.0",
     }
 
@@ -133,6 +133,6 @@ async def readiness_check(db: DbSession) -> JSONResponse:
         content={
             "status": "ready",
             "database": "ok",
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
         },
     )

@@ -76,6 +76,26 @@ async def memory_bound_to_test_db(
 
 
 @pytest_asyncio.fixture(scope="function", autouse=True)
+async def orchestrator_bound_to_test_db(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Bind the research orchestrator's own sessions to the in-memory database.
+
+    ``_remember_outcome`` re-reads the session's claims and edges through a fresh
+    session of its own. Unpatched, that is the development database: the suite
+    then passes or fails on whether a local file happens to exist, and a run from
+    the repository root reads a different file than one from ``backend/``.
+    Depends on ``db_session`` so the schema exists first.
+    """
+    from app.services import research_orchestrator
+
+    monkeypatch.setattr(
+        research_orchestrator, "async_session_maker", test_async_session_maker
+    )
+    yield
+
+
+@pytest_asyncio.fixture(scope="function", autouse=True)
 async def learning_bound_to_test_db(
     db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
 ) -> None:

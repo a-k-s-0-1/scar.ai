@@ -1,0 +1,48 @@
+# Toolchain pin for the backend. Dependencies stay in requirements.txt and
+# requirements-dev.txt; this file exists only so every quality gate gives the same
+# answer regardless of which interpreter runs it.
+
+[tool.ruff]
+line-length = 88
+target-version = "py311"
+src = ["app"]
+
+# The default rule set changed between ruff releases, which is how this same code
+# was reported as both 24 and 47 findings depending on the venv. Refuse to run on
+# an older ruff rather than silently check a different set of rules.
+required-version = ">=0.17"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "BLE", "UP", "PIE", "FURB"]
+
+# A blind catch is deliberate at fault-isolation boundaries: one failed provider,
+# cache, socket or model-output parse must degrade the run instead of aborting it.
+# Listed per file, so a new blind catch anywhere else still fails the gate.
+[tool.ruff.lint.per-file-ignores]
+"app/api/routes/research.py" = ["BLE001"]  # a client socket closing mid-stream
+"app/integrations/cache_manager.py" = ["BLE001"]  # the cache is best-effort
+"app/integrations/llm_router.py" = ["BLE001"]  # the provider fallback ladder
+"app/integrations/ollama_client.py" = ["BLE001"]  # the optional local tier
+"app/main.py" = ["BLE001"]  # one broken component must not stop startup
+"app/services/claim_extractor.py" = ["BLE001"]  # model output is untrusted text
+"app/services/contradiction_detector.py" = ["BLE001"]  # same, for LLM verdicts
+"app/services/report_generator.py" = ["BLE001"]  # synthesis falls back
+"app/services/research_orchestrator.py" = ["BLE001"]  # per-iteration isolation
+"app/services/search_agent.py" = ["BLE001"]  # a malformed search result
+"app/utils/parsers.py" = ["BLE001"]  # regex fallback when bs4 fails
+"app/ws/managers.py" = ["BLE001"]  # one dead socket must not stop a broadcast
+
+[tool.mypy]
+python_version = "3.11"
+files = ["app"]
+
+# No per-module ignores: every remaining error is a real None-handling bug, so it
+# is fixed rather than silenced.
+warn_unused_ignores = true
+
+[tool.pytest.ini_options]
+# A bare `pytest` used to collect a stale pytest-of-* scratch directory at the
+# backend root and die on its locked SQLite files. Collect tests only, and keep
+# the run's temporary root in one hidden, git-ignored place.
+testpaths = ["tests"]
+addopts = "--basetemp=.pytest_tmp"

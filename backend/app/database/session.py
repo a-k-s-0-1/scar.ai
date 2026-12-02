@@ -1,6 +1,8 @@
 """Database async engine and session management."""
 
+import asyncio
 from collections.abc import AsyncGenerator
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy import event
@@ -87,3 +89,27 @@ async def init_db() -> None:
     """Create all tables if they do not exist (useful for quickstart and tests)."""
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+
+
+def _run_migrations() -> None:
+    """Upgrade a migration-managed database to the latest revision."""
+    from alembic import command
+    from alembic.config import Config
+
+    # session.py lives at backend/app/database/session.py, so parents[2] is backend.
+    config = Config(str(Path(__file__).resolve().parents[2] / "alembic.ini"))
+    command.upgrade(config, "head")
+
+
+async def prepare_database() -> None:
+    """Build the schema the way this environment expects.
+
+    Development keeps the old create_all shortcut so a fresh clone runs with no
+    migration step. Every other environment upgrades through Alembic, which is
+    the only schema that is guaranteed to match the migrations a deploy ran.
+    The blocking Alembic call runs off the event loop.
+    """
+    if settings.ENVIRONMENT == "development":
+        await init_db()
+        return
+    await asyncio.to_thread(_run_migrations)

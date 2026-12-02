@@ -1,5 +1,8 @@
 # Product Requirements Document: Self-Correcting Research Agent MVP V1
 
+> **Status:** Historical product brief for V1. Nothing here is a pending task.
+> Completion record: [STATUS.md](../STATUS.md).
+
 ## 1. Project Overview
 
 **Product Name:** Self-Correcting Research Agent

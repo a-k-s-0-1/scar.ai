@@ -1,5 +1,7 @@
 # Engineering Rules & Guidelines: Self-Correcting Research Agent MVP V1
 
+> **Status:** Canonical contributing conventions. Project state: [STATUS.md](STATUS.md).
+
 ## 1. Core Philosophy
 
 ### The Three Principles
@@ -766,11 +768,12 @@ def test_search_agent():
     # Doesn't test the full research loop
 ```
 
-### Coverage Target
+### Coverage target
 
-- **Minimum**: 70% code coverage
-- **Target**: 80% coverage for business logic
-- **Critical**: 100% coverage for decision engine, contradiction detector
+- **CI floor**: 85% overall (`pytest --cov-fail-under=85`)
+- **Target**: 85%+ overall, with the research loop covered end to end by integration tests
+- **Critical**: decision engine, contradiction detector, IKF evidence scoring and the
+  migration round-trip must stay covered by focused tests
 
 ---
 

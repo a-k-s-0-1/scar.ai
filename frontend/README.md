@@ -1,36 +1,64 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Frontend
 
-## Getting Started
+Next.js 16 (App Router) + React 19 + TypeScript. No component library: the UI is
+built from hand-written CSS tokens in `app/globals.css`.
 
-First, run the development server:
+## Run
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm ci
+npm run dev            # http://127.0.0.1:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The backend must be running on `:8000`. Local defaults already match it, so
+`.env.local` is optional:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+NEXT_PUBLIC_API_URL=http://localhost:8000
+NEXT_PUBLIC_WS_URL=ws://localhost:8000
+NEXT_PUBLIC_API_KEY=dev_api_key_jev_ikf_2026
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+All three are public build-time values; never put a real secret in a `NEXT_PUBLIC_`
+variable.
 
-## Learn More
+## Scripts
 
-To learn more about Next.js, take a look at the following resources:
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Development server (Turbopack) |
+| `npm run build` | Production build |
+| `npm start` | Serve the production build |
+| `npm run lint` | ESLint |
+| `npm test` | `node --test` over `lib/**/*.test.ts` |
+| `npx tsc --noEmit` | Type check |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+**Do not run `next build` while `next dev` is running.** Both write `.next`; the
+build corrupts the dev server's module graph and `/app` starts returning 500 with
+Turbopack “Next.js package not found” panics. Stop dev, build, then restart.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Structure
 
-## Deploy on Vercel
+```
+app/            layout, landing page, console (/app), not-found, globals.css
+components/
+  landing/      marketing sections
+  research/     form, dashboard, report, knowledge graph, evaluation, memory
+  panels/       settings, about
+  layout/       sidebar
+  ui/           footer, small shared primitives
+lib/            api client, socket hook, timeline, PDF writer, sanitize, stores
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Theming
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`app/globals.css` is the single source of truth. Both themes are defined as token
+blocks (`:root` and `[data-theme="dark"]`); components consume variables such as
+`--bg-card`, `--text-primary` and `--accent` rather than literal colours.
+
+The palette is black, Prussian blue (`#14213d`), orange (`#fca311`), alabaster grey
+(`#e5e5e5`) and white. Orange carries fills, borders and icons; text that must meet
+AA contrast on white uses Prussian blue (`--accent-ink`) instead. Fonts are IBM Plex
+Sans and IBM Plex Mono, loaded in `app/layout.tsx`.
+
+Full rules: [../docs/DESIGN.md](../docs/DESIGN.md).

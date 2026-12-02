@@ -1,5 +1,8 @@
 # IMPLEMENTATION PLAN: Self-Correcting Research Agent MVP V1
 
+> **Status:** Archived build plan (2026-09). Superseded by [STATUS.md](../STATUS.md)
+> and [REFERENCE.md](../REFERENCE.md).
+
 > **Generated:** September 26, 2026
 > **Status:** Ready to build — decisions locked in
 > **Timeline:** 8–12 weeks (solo) / 4–6 weeks (2-person team)

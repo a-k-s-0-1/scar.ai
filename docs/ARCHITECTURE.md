@@ -1,5 +1,8 @@
 # System Architecture: Self-Correcting Research Agent MVP V1
 
+> **Status:** Reference. This is the original architecture blueprint, updated for V2.
+> Current state and known gaps: [STATUS.md](STATUS.md).
+
 ## 1. High-Level System Overview
 
 ```

@@ -1,5 +1,8 @@
 # LEARNINGS — Step-up pipeline session (2026-09-26)
 
+> **Status:** Archived lessons from the first implementation pass (2026-09).
+> Current state: [STATUS.md](../STATUS.md).
+
 Source: one continuous pass that ran 17 skill workflows in dependency order
 (`code-review → brainstorm → debug-issue → python-testing → nodejs-patterns →
 feature-development → optimize-codebase → overhaul → ui-ux-pro-max → enhance-ui →

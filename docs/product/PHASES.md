@@ -1,5 +1,8 @@
 # Development Phases: Self-Correcting Research Agent MVP V1
 
+> **Status:** Historical delivery plan. All five phases are complete.
+> Completion record: [STATUS.md](../STATUS.md).
+
 ## Overview
 
 This document breaks V1 development into **5 phases** of increasing complexity. Each phase builds a complete, testable feature that works end-to-end. By the end of Phase 5, you have a shipping MVP.

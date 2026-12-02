@@ -42,6 +42,9 @@ warn_unused_ignores = true
 
 [tool.pytest.ini_options]
 # A bare `pytest` used to collect a stale pytest-of-* scratch directory at the
-# backend root and die on its locked SQLite files. Collect tests only; that is
-# what keeps the scratch directory out, without pinning a temp root.
+# backend root and die on its locked SQLite files. Collect tests only, and keep
+# temporary files in a hidden directory so they can never be collected.
 testpaths = ["tests"]
+# pytest 9 has no `basetemp` ini key; it is a CLI option, so bare `pytest` must
+# be given it through addopts.
+addopts = "--basetemp=.pytest_tmp"

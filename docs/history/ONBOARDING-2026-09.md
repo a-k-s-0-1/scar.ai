@@ -1,5 +1,8 @@
 # Project Developer Memory & Onboarding Guide
 
+> **Status:** Archived onboarding notes (2026-09). Test counts, git state and palette here are
+> historical. Current setup: [README](../../README.md); status: [STATUS.md](../STATUS.md).
+
 > **Project Name:** Self-Correcting Autonomous Research Agent (V1 complete, V2 offline-RL + memory + frontend shipped)  
 > **Core Concepts:** Iterative Knowledge Fusion (**IKF**) & Judgment Evaluation Vector (**JEV**)  
 > **Last Updated:** October 2, 2026 (V2 learning layer shipped; secrets redacted)
@@ -39,7 +42,7 @@ All 5 development phases from [phases.md](file:///c:/Users/Lenovo/Desktop/JEVxIK
 - **Services Currently Running (as of 2026-09-26 ~15:11 UTC):**
   - Backend API: `http://localhost:8000` (FastAPI + Uvicorn with hot reload) — `/health` returns `{status: ok}`
   - Frontend UI: `http://localhost:3000` (Next.js 16 App Router) — HTTP 200
-- **Repository note:** This project folder is **not a git repository yet** (`git init` has not been run). Before the first commit, make sure `backend/.env` is ignored — see the security warning in §6.
+- **Repository note:** this paragraph predates the git history; the project is a git repository now. `backend/.env` is ignored — see the security warning in §6.
 
 ---
 
@@ -179,15 +182,15 @@ JEVxIKF/
 │   ├── next.config.ts
 │   └── postcss.config.mjs        # Tailwind v4 pipeline
 ├── docker-compose.yml           # Multi-container Docker deployment definition
-├── IMPLEMENTATION.md            # Detailed implementation log
-├── phases.md                    # Roadmap phases and acceptance criteria
-├── prd.md                       # Product Requirements Document
-├── architecture.md              # Architectural blueprint (refreshed for V2 changes)
-├── DOCUMENTATION.md             # Full project documentation (refreshed for V2 changes)
-├── design.md                    # Design notes
-├── LEARNINGS.md                 # Lessons learned
-├── rules.md                     # Working rules
-└── memory.md                    # This document
+├── docs/history/IMPLEMENTATION-PLAN.md  # Detailed implementation log
+├── docs/product/PHASES.md       # Roadmap phases and acceptance criteria
+├── docs/product/PRD.md          # Product Requirements Document
+├── docs/ARCHITECTURE.md         # Architectural blueprint (refreshed for V2 changes)
+├── docs/REFERENCE.md            # Full project documentation (refreshed for V2 changes)
+├── docs/DESIGN.md               # Design notes
+├── docs/history/LESSONS.md      # Lessons learned
+├── docs/ENGINEERING-RULES.md    # Working rules
+└── docs/history/ONBOARDING-2026-09.md  # This document
 ```
 
 ---

@@ -1,5 +1,8 @@
 # Design System: Self-Correcting Research Agent MVP V1
 
+> **Status:** Canonical design system. Tokens live in `frontend/app/globals.css`.
+> Project state: [STATUS.md](STATUS.md).
+
 ## 1. Design Philosophy
 
 ### Core Principles
@@ -30,63 +33,59 @@
 
 ## 2. Color Palette
 
-### Primary Colors
+Five colours, no gradients. Semantic states are expressed with these colours plus
+contrast, icons and labels. Full token definitions live in `frontend/app/globals.css`.
 
-```
-Dark Background:    #0F172A (slate-950)
-Secondary BG:       #1E293B (slate-900)
-Tertiary BG:        #334155 (slate-700)
-Border:             #475569 (slate-600)
-```
+### Core colours
 
-### Accent Colors
+| Role | Light | Dark |
+|---|---|---|
+| Background | `#ffffff` white | `#000000` black |
+| Elevated surface, sidebar | `#ffffff` white | `#14213d` Prussian blue |
+| Border | `#e5e5e5` alabaster | alabaster at 18% |
+| Primary text | `#000000` black | `#ffffff` white |
+| Secondary text | `#14213d` Prussian blue | `#e5e5e5` alabaster |
+| Muted text | Prussian blue at 68% | alabaster at 68% |
+| Accent fill | `#fca311` orange | `#fca311` orange |
+| Accent text/link | `#14213d` Prussian blue | `#fca311` orange |
+| Text on accent | `#000000` black | `#000000` black |
 
-```
-Primary Blue:       #3B82F6 (blue-500)  — Actions, progress
-Success Green:      #10B981 (emerald-500) — High confidence
-Warning Yellow:     #F59E0B (amber-500)  — Medium confidence
-Danger Red:         #EF4444 (red-500)   — Low confidence, errors
-```
+### Contrast rules
 
-### Text Colors
+- Orange text never sits on white (2.0:1). Use `--accent-ink` for text; orange is
+  reserved for fills, borders, icons and the hero path animation.
+- Black on orange is 10.4:1; white on Prussian blue is 15.8:1.
+- Light: text 21:1, accent-ink 11.6:1, muted 4.8:1. Dark: text 21:1, accent 10.4:1.
+- Status resolves to palette roles: Prussian/white for ok and info, orange for
+  warning, black/white for danger.
 
-```
-Primary Text:       #F1F5F9 (slate-100) — Main content
-Secondary Text:     #CBD5E1 (slate-400) — Labels, metadata
-Tertiary Text:      #94A3B8 (slate-500) — Disabled, inactive
-```
+### Tokens
 
-### Semantic Colors
+`--bg-primary`, `--bg-card`, `--bg-subtle`, `--border`, `--text-primary`,
+`--text-secondary`, `--text-muted`, `--accent`, `--accent-ink`, `--on-accent`,
+`--accent-soft`, `--focus-ring`, `--chart-1..5`, plus the `--code-*` terminal tokens.
+Components consume variables, never literal colours.
 
-```
-High Confidence:    #10B981 (emerald-500)
-Medium Confidence:  #F59E0B (amber-500)
-Low Confidence:     #EF4444 (red-500)
-Neutral:            #6B7280 (gray-500)
-```
+### Deprecated
 
-### Color Palette (Tailwind Reference)
-
-```
-Background: slate-950, slate-900, slate-800
-Text: slate-100, slate-400, slate-500
-Borders: slate-700, slate-600
-Accents: blue-500, emerald-500, amber-500, red-500
-```
-
----
+The earlier violet system (pale orchid `#FBF1FF`, thistle `#E3D0EA`, amethyst
+`#9B71B2`, dark purple `#3A1C36`), all gradients, glows and the dithered noise
+footer were removed.
 
 ## 3. Typography
 
 ### Font Family
 
 ```css
-/* Primary: Inter (system font fallback) */
-font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+/* UI: IBM Plex Sans */
+font-family: var(--font-plex-sans), "IBM Plex Sans", -apple-system, "Segoe UI", sans-serif;
 
-/* Monospace: Fira Code (for code/JSON) */
-font-family: "Fira Code", "Courier New", monospace;
+/* Mono: IBM Plex Mono for metrics, code and timestamps */
+font-family: var(--font-plex-mono), "IBM Plex Mono", "Courier New", monospace;
 ```
+
+Loaded with `next/font/google` in `frontend/app/layout.tsx`, exposed as
+`--font-plex-sans` and `--font-plex-mono`. Do not reintroduce Inter or Fira Code.
 
 ### Font Sizes & Weights
 
@@ -429,28 +428,23 @@ Buttons:           ring-2 ring-blue-500 ring-offset-2 ring-offset-slate-900
 
 ## 10. Dark Mode Strategy
 
-### Why Dark Mode First?
+Light and dark are both first-class and share one token set. Light is the default;
+dark is applied as `data-theme="dark"` by the pre-paint bootstrap script, and
+`system` resolves to either at load and when the OS preference changes.
 
-1. **Eye strain reduction** during long research sessions
-2. **Battery savings** on OLED screens
-3. **Professional aesthetics** for analysis/research work
-4. **Modern UI expectation** for technical tools
+### Colour hierarchy
 
-### Color Hierarchy (Dark)
+| Role | Light | Dark |
+|---|---|---|
+| Background | white | black |
+| Surface / cards | white | Prussian blue `#14213d` |
+| Borders | alabaster `#e5e5e5` | alabaster at 18% |
+| Primary ink | black | white |
+| Secondary ink | Prussian blue | alabaster |
+| Accent | orange `#fca311` | orange `#fca311` |
 
-```
-Background:  slate-950 (darkest)
-Surface:     slate-900 (containers)
-Overlay:     slate-800 (cards, dialogs)
-Border:      slate-700 (dividers)
-Text:        slate-100 (primary)
-Text:        slate-400 (secondary)
-Text:        slate-500 (tertiary)
-```
-
-### No Light Mode in V1
-
-Light mode is explicitly excluded from Phase 1. Can be added in V1.1 if needed.
+The old slate palette (slate-950/900/800/700/100/400/500) is gone. Dark mode is not
+a V1.1 enhancement any more; it ships and is tested in both themes.
 
 ---
 
@@ -738,149 +732,77 @@ Large (32px):  prominent actions
 
 ---
 
-## 16. Tailwind Configuration
+## 16. Tailwind v4 (CSS-first)
 
-```javascript
-// tailwind.config.js
-module.exports = {
-  content: [
-    './app/**/*.{js,ts,jsx,tsx}',
-    './components/**/*.{js,ts,jsx,tsx}',
-  ],
-  theme: {
-    extend: {
-      colors: {
-        slate: {
-          950: '#0F172A',
-          900: '#1E293B',
-          800: '#334155',
-          700: '#475569',
-          600: '#64748B',
-          500: '#64748B',
-          400: '#CBD5E1',
-          100: '#F1F5F9',
-        },
-      },
-      fontFamily: {
-        sans: ['Inter', 'system-ui', '-apple-system'],
-        mono: ['Fira Code', 'monospace'],
-      },
-      animation: {
-        'fade-in': 'fadeIn 300ms ease-out',
-        'slide-up': 'slideUp 300ms ease-out',
-        'scale-in': 'scaleIn 300ms ease-out',
-      },
-      keyframes: {
-        fadeIn: { ... },
-        slideUp: { ... },
-        scaleIn: { ... },
-      },
-    },
-  },
-  plugins: [
-    require('@tailwindcss/forms'),
-  ],
-};
-```
+There is no `tailwind.config.js` and no `components.json`. Tailwind v4 is imported at
+the top of `frontend/app/globals.css`, and every design token is a plain CSS custom
+property in `:root` and `[data-theme="dark"]`.
+
+Add or change a token in those blocks rather than creating a config file. Utilities
+used by components (`.card`, `.btn-primary`, `.mono-num`, `.animate-fade-in-up`,
+`.sidebar`, `.nav-item`) are defined in the same stylesheet.
 
 ---
 
-## 17. Design Assets
+## 17. Brand and icon
 
-### Figma Link
-*(Created during design phase, not part of V1)*
-
-### Logo Specifications
-
-```
-Primary Logo:   Horizontal lockup, minimum 120px width
-Icon Only:      24x24px, scalable to 64x64px
-Usage:          Header, favicon, social sharing
-Color:          White (#F1F5F9) on dark background
-Spacing:        Minimum 8px clearspace on all sides
-```
-
-### Favicon
-
-```
-Size: 32x32px, 64x64px (for retina)
-Format: PNG or SVG
-Color: Blue circle (#3B82F6) with white element
-```
+- Wordmark: the path-drawn `SCAR` mark in the hero, stroked in `var(--accent)`.
+- Icon: `frontend/app/icon.svg` — Prussian blue rounded square, orange sparkle, white
+  accent dot. Flat fills only; no gradients.
+- Clearspace: at least the width of the sparkle on every side; minimum 24 px.
+- Do not reintroduce the old violet gradient icon.
 
 ---
 
-## 18. Component Library Setup
+## 18. Component library
 
-### Using shadcn/ui (Optional but Recommended)
-
-```bash
-# Install shadcn/ui components as needed
-npx shadcn-ui@latest add button
-npx shadcn-ui@latest add input
-npx shadcn-ui@latest add card
-npx shadcn-ui@latest add tabs
-npx shadcn-ui@latest add dialog
-npx shadcn-ui@latest add progress
-npx shadcn-ui@latest add table
-```
-
-### Custom Components Folder
+None. The UI is hand-built from semantic CSS classes plus React components; adding
+shadcn/ui or Radix would introduce a dependency and a second styling system.
 
 ```
 components/
-├── ui/                    (base components)
-│   ├── Button.tsx
-│   ├── Input.tsx
-│   ├── Card.tsx
-│   └── Badge.tsx
-├── forms/                 (form components)
-│   └── ResearchForm.tsx
-├── session/               (session-specific)
-│   ├── ProgressWidget.tsx
-│   └── ControlPanel.tsx
-└── report/                (report display)
-    ├── ReportView.tsx
-    ├── EvidenceTable.tsx
-    └── KnowledgeGraph.tsx
+├── landing/   marketing sections (hero, pipeline, comparison, FAQ, footer)
+├── research/  form, dashboard, report, knowledge graph, evaluation, memory
+├── panels/    settings, about
+├── layout/    sidebar
+└── ui/        site footer and small shared primitives
 ```
+
+Shared behaviour lives in `frontend/lib/` (`api`, `useResearchSocket`, `timeline`,
+`pdf`, `sanitize`, `sessionStore`, `preferences`).
 
 ---
 
-## 19. Dark Mode CSS Variables (Optional Enhancement)
-
-For future expansion to light mode:
+## 19. Tokens in practice
 
 ```css
 :root {
-  /* Light mode */
-  --bg-primary: #FFFFFF;
-  --bg-secondary: #F9FAFB;
-  --text-primary: #1F2937;
-  --text-secondary: #6B7280;
-  --border: #E5E7EB;
-  --accent: #3B82F6;
+  --bg-primary: #ffffff;
+  --bg-card: #ffffff;
+  --bg-subtle: #f5f5f5;
+  --border: #e5e5e5;
+  --text-primary: #000000;
+  --text-secondary: #14213d;
+  --accent: #fca311;
+  --accent-ink: #14213d;
+  --on-accent: #000000;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    /* Dark mode */
-    --bg-primary: #0F172A;
-    --bg-secondary: #1E293B;
-    --text-primary: #F1F5F9;
-    --text-secondary: #CBD5E1;
-    --border: #475569;
-    --accent: #3B82F6;
-  }
-}
-
-/* Usage in components */
-.card {
-  background-color: var(--bg-secondary);
-  color: var(--text-primary);
-  border: 1px solid var(--border);
+[data-theme="dark"] {
+  --bg-primary: #000000;
+  --bg-card: #14213d;
+  --border: rgba(229, 229, 229, 0.18);
+  --text-primary: #ffffff;
+  --text-secondary: #e5e5e5;
+  --accent: #fca311;
+  --accent-ink: #fca311;
 }
 ```
+
+Theme selection is `light | dark | system`, applied as `data-theme` by the pre-paint
+bootstrap script in `app/layout.tsx`; there is no `prefers-color-scheme` media query in
+component CSS. Motion uses the `--duration-*` / `--ease-standard` tokens and is
+disabled wholesale under `prefers-reduced-motion`.
 
 ---
 

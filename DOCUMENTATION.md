@@ -210,7 +210,7 @@ JEVxIKF/
 `api/routes/reports.py`: `GET /api/research/{session_id}/report` — returns stored `report_data` if present, else generates on demand and persists.
 
 **Schemas (`api/schemas/`)**
-- `research.py`: `ResearchQuestionInput` (question 10–2000 chars, depth `shallow|standard|deep` default `standard`, domain, geographic_scope `global`, time_range, max_time 1–10 default 5, min_sources 3–50 default 10, output_format `report|bullet_points|briefing`), `ResearchSessionResponse`, `StopSessionResponse`, `SessionEventItem/Response`.
+- `research.py`: `ResearchQuestionInput` (question 10–2000 chars, depth `shallow|standard|deep` default `standard`, domain, geographic_scope `global`, time_range, max_time 1–30 default 12 (lifted to the depth profile's floor: 6/14/30), min_sources 3–50 default 10, output_format `report|bullet_points|briefing`), `ResearchSessionResponse`, `StopSessionResponse`, `SessionEventItem/Response`.
 - `session.py`: `SessionSummary`, `SessionListResponse`.
 - `claim.py`: `ClaimModel`, `ClaimSourceLink`, `ContradictionItem`, `EvidenceResponse`.
 - `knowledge.py`: `KnowledgeNodeModel`, `KnowledgeEdgeModel`, `KnowledgeGraphResponse`.
@@ -370,9 +370,9 @@ WS server→client types (`WSMessageType`): `initialized, search_started, source
 
 | Depth | max_iterations | target_claims | target_sources | target_entities | est. seconds |
 |-------|---------------|---------------|----------------|-----------------|--------------|
-| `shallow` | 3 | 30 | 10 | 40 | 180 (~3 min) |
-| `standard` (default) | 5 | 60 | 15 | 80 | 300 (~5 min) |
-| `deep` | 8 | 120 | 25 | 160 | 480 (~8 min) |
+| `shallow` | 3 | 30 | 10 | 40 | 360 (~6 min) |
+| `standard` (default) | 5 | 60 | 15 | 80 | 840 (~14 min) |
+| `deep` | 8 | 120 | 25 | 160 | 1800 (~30 min) |
 
 Unknown depth → `standard`. Used by orchestrator (loop cap), metrics (coverage), API (estimate), frontend (labels). Search quota per session = `min_sources_required × 3` (default 30).
 

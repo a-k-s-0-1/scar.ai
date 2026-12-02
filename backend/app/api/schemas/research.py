@@ -25,7 +25,7 @@ class ResearchQuestionInput(BaseModel):
     )
     depth: DepthType = Field(
         default="standard",
-        description="Research depth: shallow (fast, ~3 mins), standard (comprehensive, ~5 mins), deep (~8 mins)",
+        description="Research depth: shallow (fast, ~6 mins), standard (comprehensive, ~14 mins), deep (thorough, ~30 mins)",
     )
     domain: str | None = Field(
         default=None,

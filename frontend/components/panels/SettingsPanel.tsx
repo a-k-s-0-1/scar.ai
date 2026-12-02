@@ -17,13 +17,13 @@ const THEME_OPTIONS: {
 ];
 
 const DEPTH_OPTIONS: { value: DepthLevel; label: string; detail: string }[] = [
-  { value: "shallow", label: "Quick", detail: "3 iterations · about 3 min" },
+  { value: "shallow", label: "Quick", detail: "3 iterations · about 6 min" },
   {
     value: "standard",
     label: "Standard",
-    detail: "5 iterations · about 5 min",
+    detail: "5 iterations · about 14 min",
   },
-  { value: "deep", label: "Deep", detail: "8 iterations · about 8 min" },
+  { value: "deep", label: "Deep", detail: "8 iterations · about 30 min" },
 ];
 
 function Section({

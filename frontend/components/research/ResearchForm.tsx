@@ -66,7 +66,8 @@ export function ResearchForm({ onStart, initialQuestion = "" }: ResearchFormProp
         depth,
         min_sources_required: depth === "shallow" ? 5 : depth === "standard" ? 10 : 20,
         // Calibrated per depth: recorded deep runs spend about two minutes per
-        // iteration, so eight iterations need 16 minutes plus provider backoff.
+        // iteration, so eight iterations need ~16 minutes of model time and the
+        // 30-minute budget leaves headroom for backoff and reporting.
         max_research_time_minutes:
           depth === "shallow" ? 6 : depth === "standard" ? 14 : 30,
       };

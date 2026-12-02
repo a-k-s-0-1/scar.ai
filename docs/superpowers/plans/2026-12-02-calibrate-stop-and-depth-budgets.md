@@ -135,14 +135,14 @@ def resolve_time_budget_minutes(depth: str, requested: int) -> int:
     return max(requested, get_depth_profile(depth).max_research_time_minutes)
 ```
 
-Add the fields per profile and set `estimated_seconds` to `minutes * 60`: shallow `max_research_time_minutes=6, llm_call_budget=150, llm_context_char_budget=600_000, stop_policy=SHALLOW_POLICY, estimated_seconds=360`; standard `14, 300, 900_000, STANDARD_POLICY, 840`; deep `24, 500, 1_500_000, DEEP_POLICY, 1440`.
+Add the fields per profile and set `estimated_seconds` to `minutes * 60`: shallow `max_research_time_minutes=6, llm_call_budget=150, llm_context_char_budget=600_000, stop_policy=SHALLOW_POLICY, estimated_seconds=360`; standard `14, 300, 900_000, STANDARD_POLICY, 840`; deep `30, 500, 1_500_000, DEEP_POLICY, 1800`.
 
 - [ ] **Step 4: Write `backend/scripts/analyze_stop_telemetry.py`** that opens `backend/research_agent.db`, prints per session its depth, status, iteration cap, stop reason from `decisions`, and the `information_gain`/`coverage` curve from `session_events` where `event_type='iteration_complete'`, flagging runs that stopped before their cap.
 
 - [ ] **Step 5: Run the depth tests, then the full suite**
 
 Run: `cd backend && ../.venv/Scripts/python.exe -m pytest tests/test_depth_config.py tests/test_additional_endpoints.py -q`
-Expected: depth tests pass; `test_session_response_exposes_depth_profile` FAILS on `estimated_time_seconds == 480` until Task 5 updates it (or update it now to 1440, per the calibration table).
+Expected: depth tests pass; `test_session_response_exposes_depth_profile` FAILS on the old `estimated_time_seconds` until Task 5 updates it (or update it now to 1800, per the calibration table).
 
 - [ ] **Step 6: Commit**
 
@@ -269,7 +269,7 @@ def test_configure_session_overrides_the_call_and_context_budgets() -> None:
 ```python
 @pytest.mark.asyncio
 async def test_time_budget_is_lifted_to_the_depth_floor(client: AsyncClient) -> None:
-    """A deep request asking for 10 minutes runs with the deep budget (24)."""
+    """A deep request asking for 10 minutes runs with the deep budget (30)."""
     res = await client.post(
         "/api/research/start",
         json={
@@ -285,7 +285,7 @@ async def test_time_budget_is_lifted_to_the_depth_floor(client: AsyncClient) -> 
 
 - [ ] **Step 2: Run**: fails with 422 (`le=10`) or 10.
 
-- [ ] **Step 3: Implement**: import `resolve_time_budget_minutes`, add a `model_validator(mode="after")` that lifts `max_research_time_minutes`, raise `le` to 30, default 12; update `estimated_time_seconds` expectation in `test_session_response_exposes_depth_profile` to 1440; in the form send 6/14/24 and update the depth copy to `~6 min`, `~14 min`, `~24 min`; in the dashboard clamp to 30.
+- [ ] **Step 3: Implement**: import `resolve_time_budget_minutes`, add a `model_validator(mode="after")` that lifts `max_research_time_minutes`, raise `le` to 30, default 12; update `estimated_time_seconds` expectation in `test_session_response_exposes_depth_profile` to 1800; in the form send 6/14/30 and update the depth copy to `~6 min`, `~14 min`, `~30 min`; in the dashboard clamp to 30.
 
 - [ ] **Step 4: Run `pytest tests/test_additional_endpoints.py tests/test_api_endpoints.py -q`**, expected PASS.
 

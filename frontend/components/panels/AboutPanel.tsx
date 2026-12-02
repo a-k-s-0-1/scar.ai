@@ -52,7 +52,7 @@ const DEPTHS = [
     sources: "10",
     claims: "30",
     entities: "40",
-    time: "about 3 min",
+    time: "about 6 min",
   },
   {
     name: "Standard",
@@ -60,7 +60,7 @@ const DEPTHS = [
     sources: "15",
     claims: "60",
     entities: "80",
-    time: "about 5 min",
+    time: "about 14 min",
   },
   {
     name: "Deep",
@@ -68,7 +68,7 @@ const DEPTHS = [
     sources: "25",
     claims: "120",
     entities: "160",
-    time: "about 8 min",
+    time: "about 30 min",
   },
 ];
 

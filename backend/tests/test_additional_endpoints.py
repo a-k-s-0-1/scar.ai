@@ -119,7 +119,7 @@ async def test_session_response_exposes_depth_profile(
 
 
 def test_time_budget_is_lifted_to_the_depth_floor() -> None:
-    """A stale 10-minute deep request runs with the deep budget (24 minutes)."""
+    """A stale 10-minute deep request runs with the deep budget (30 minutes)."""
     request = ResearchQuestionInput(
         question="Which grid-scale storage chemistries survive 2030 cost curves?",
         depth="deep",

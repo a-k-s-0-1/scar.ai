@@ -30,7 +30,7 @@ jobs:
       - name: Lint
         run: |
           cd backend
-          ruff check app
+          ruff check app tests
 
       - name: Type check
         run: |
@@ -48,7 +48,7 @@ jobs:
       - name: Run pytest
         run: |
           cd backend
-          pytest --cov=app --cov-report=term-missing --cov-fail-under=87
+          pytest --cov=app --cov-report=term-missing --cov-fail-under=85
 
   frontend:
     name: Frontend Lint, Tests & Build

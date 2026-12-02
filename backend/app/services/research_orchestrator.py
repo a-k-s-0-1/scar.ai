@@ -483,9 +483,27 @@ class ResearchOrchestrator:
 
                 action, reasoning = decision_engine.select_action(state)
 
+                # Measured, not assumed: the reward's evidence term is the mean
+                # credibility of the sources this session actually holds — the same
+                # list the RL recorder scores. No sources yet means no quality
+                # reward, which matches the recorder's own empty-set rule.
+                mean_source_credibility = (
+                    sum(
+                        float(source.credibility_score or 0.5)
+                        for source in all_sources
+                    )
+                    / len(all_sources)
+                    if all_sources
+                    else 0.0
+                )
+
                 async with async_session_maker() as db:
                     await decision_engine.record_decision(
-                        state, action, reasoning, db=db
+                        state,
+                        action,
+                        reasoning,
+                        db=db,
+                        avg_credibility=mean_source_credibility,
                     )
                     await db.commit()
 

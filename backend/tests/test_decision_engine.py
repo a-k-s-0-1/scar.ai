@@ -3,9 +3,12 @@
 from collections.abc import Callable
 
 import pytest
+from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.database.repository import SessionRepository
 from app.services.depth_config import get_depth_profile
 from app.services.decision_engine import ActionType, DecisionEngine, KnowledgeState
+from app.services.metrics import compute_reward_signal
 
 STATE_DEFAULTS: dict[str, object] = {
     "iteration": 2,
@@ -297,3 +300,43 @@ def test_recorded_session_trajectory_never_triggers_convergence(
             )
         )
         assert action != ActionType.STOP
+
+
+@pytest.mark.asyncio
+async def test_record_decision_scores_the_measured_credibility(
+    db_session: AsyncSession, state_factory: Callable[..., KnowledgeState]
+) -> None:
+    """The reward follows the evidence, not a constant inherited from V1.
+
+    Two decisions that differ only in the mean credibility of the evidence held
+    must produce rewards that differ by exactly that amount; a hardcoded value
+    makes every logged reward a function of the constant instead.
+    """
+    session = await SessionRepository(db_session).create(
+        question="Is the reward measured?"
+    )
+    decision_engine = DecisionEngine(session_id=session.id)
+    state = state_factory(information_gain=0.4, unresolved_contradictions=0)
+
+    low = await decision_engine.record_decision(
+        state,
+        ActionType.SEARCH,
+        "low quality evidence",
+        db=db_session,
+        avg_credibility=0.2,
+    )
+    high = await decision_engine.record_decision(
+        state,
+        ActionType.SEARCH,
+        "high quality evidence",
+        db=db_session,
+        avg_credibility=0.9,
+    )
+
+    assert low.reward_signal is not None and high.reward_signal is not None
+    assert high.reward_signal - low.reward_signal == pytest.approx(0.7)
+    assert low.reward_signal == compute_reward_signal(
+        information_gain=0.4,
+        avg_credibility=0.2,
+        unresolved_contradictions=0,
+    )

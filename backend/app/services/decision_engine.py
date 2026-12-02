@@ -234,12 +234,20 @@ class DecisionEngine:
         selected_action: ActionType,
         reasoning: str,
         db: AsyncSession,
+        avg_credibility: float,
     ) -> Decision:
-        """Persist decision record with snapshot and reward signal."""
+        """Persist decision record with snapshot and reward signal.
+
+        ``avg_credibility`` is the measured mean credibility of the sources the
+        session holds at this decision. It is required rather than defaulted so a
+        caller cannot silently score the reward against a fabricated constant —
+        which is what made every earlier reward a function of that constant instead
+        of the evidence.
+        """
         repo = DecisionRepository(db)
         reward = compute_reward_signal(
             information_gain=state.information_gain,
-            avg_credibility=0.75,
+            avg_credibility=avg_credibility,
             unresolved_contradictions=state.unresolved_contradictions,
         )
 

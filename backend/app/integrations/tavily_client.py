@@ -27,7 +27,7 @@ class TavilyClient:
         query: str,
         max_results: int = 10,
         search_depth: str = "advanced",
-        include_raw_content: bool = True,
+        include_raw_content: bool = False,
     ) -> list[dict[str, Any]]:
         """Execute web search via Tavily API.
 
@@ -46,7 +46,9 @@ class TavilyClient:
             "query": query,
             "max_results": max_results,
             "search_depth": search_depth,
-            "include_raw_content": False,  # Clean content is cleaner for claim extraction
+            # Raw page text is opt-in: it is much larger, and the default cleaner
+            # content is what claim extraction expects.
+            "include_raw_content": include_raw_content,
             "include_answer": False,
         }
 

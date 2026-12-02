@@ -76,7 +76,7 @@ Default local DB is **SQLite** (`sqlite+aiosqlite:///./research_agent.db` — se
 | Styling | Tailwind CSS v4 (`@tailwindcss/postcss`), CSS variables for dark/light theme, Settings theme control + `theme-script.ts` + `preferences.ts` |
 | Graph | vis-network 10.1.2 (`KnowledgeGraphView.tsx`) |
 | Icons | lucide-react 1.48 |
-| State/Realtime | `useResearchSocket` hook (WebSocket + `GET /events` replay fallback), `lib/api.ts` fetch wrapper, `lib/timeline.ts`, `lib/pdf.ts` (client export) |
+| State/Realtime | `useResearchSocket` hook (WebSocket, reconnect with backoff, `GET /events?after_seq=` catch-up and poll fallback), `lib/api.ts` fetch wrapper, `lib/timeline.ts`, `lib/sessionStore.ts` (resume the active run after a reload), `lib/pdf.ts` (client export) |
 | Lint | eslint 9 + eslint-config-next |
 
 ### Infrastructure
@@ -168,10 +168,13 @@ JEVxIKF/
 |-----|---------|-------|
 | `API_KEY` | `dev_api_key_jev_ikf_2026` | Dev-tolerant; non-dev requires exact `X-API-Key` match. Frontend `NEXT_PUBLIC_API_KEY` must match. |
 | `ENVIRONMENT` / `LOG_LEVEL` | `development` / `INFO` | |
-| `MAX_RESEARCH_TIME_MINUTES` / `MAX_QUERIES_PER_SESSION` | `10` / `50` | Session default is 5 min (schema); orchestrator enforces per-session value. |
 | `TAVILY_API_KEY`, `GEMINI_API_KEY`, `GROQ_API_KEY` | `""` | Missing keys → router falls back / raises clear error. |
 | `OLLAMA_BASE_URL` / `OLLAMA_MODEL` | `http://localhost:11434` / `phi3:mini` | Skipped gracefully if not running. |
 | `LLM_MAX_CONCURRENT_CALLS` / `LLM_RETRY_ATTEMPTS` | `2` / `3` | Global gate + rate-limit retries (2s exponential base). |
+| `LLM_LOCAL_TIER_ENABLED` / `LLM_COMPLEXITY_CHAR_HINT` | `true` / `4000` | Offer the free local tier for classification; escalate extraction to the deep tier above this prompt size. |
+| `LLM_BUDGET_PRESSURE_THRESHOLD` | `0.8` | At this fraction of the call or context budget, routing re-sorts cheapest-first instead of refusing work. |
+| `LLM_PROVIDER_COOLDOWN_SECONDS` / `LLM_PROVIDER_COOLDOWN_MAX_SECONDS` | `60` / `600` | A tier that fails is skipped, doubling per consecutive failure up to the cap. |
+| `GEMINI_MODEL` / `GROQ_MODEL` | `gemini-3.8-flash` / `openai/gpt-oss-120b` | Tier models; `GEMINI_MODEL` is the swap point when a model is capacity-limited. |
 | `LLM_MAX_CALLS_PER_SESSION` / `LLM_MAX_CONCURRENT_CALLS_PER_SESSION` / `LLM_CONTEXT_CHAR_BUDGET` | `150` / `1` / `600000` | Per-session budgets; exceeded → `SessionBudgetExceededError` → graceful stop + report. |
 | `HTTP_RATE_LIMIT_ENABLED`, `HTTP_RATE_LIMIT_STARTS_PER_MINUTE` (6), `HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE` (120) | | In-process sliding window per API key. |
 | `DATABASE_URL` | `sqlite+aiosqlite:///./research_agent.db` | Use `postgresql+asyncpg://...` for Postgres. |

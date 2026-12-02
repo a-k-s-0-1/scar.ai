@@ -42,7 +42,6 @@ warn_unused_ignores = true
 
 [tool.pytest.ini_options]
 # A bare `pytest` used to collect a stale pytest-of-* scratch directory at the
-# backend root and die on its locked SQLite files. Collect tests only, and keep
-# the run's temporary root in one hidden, git-ignored place.
+# backend root and die on its locked SQLite files. Collect tests only; that is
+# what keeps the scratch directory out, without pinning a temp root.
 testpaths = ["tests"]
-addopts = "--basetemp=.pytest_tmp"

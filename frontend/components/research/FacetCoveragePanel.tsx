@@ -71,7 +71,7 @@ export function FacetCoveragePanel({ state }: { state: FacetState | null }) {
               <span
                 title={
                   entry.is_gap
-                    ? `${facetLabel(entry.facet)}: no evidence yet — the next search targets it`
+                    ? `${facetLabel(entry.facet)}: no evidence yet. The next search targets it`
                     : `${facetLabel(entry.facet)}: ${entry.claims} claim(s)`
                 }
                 style={{

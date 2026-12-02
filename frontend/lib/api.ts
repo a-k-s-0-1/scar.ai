@@ -103,7 +103,7 @@ export async function deleteSession(sessionId: string): Promise<void> {
  * Persisted progress events for a session.
  *
  * Live updates only exist on the WebSocket, so a finished investigation has no
- * stream left to subscribe to — these events are what make its activity log
+ * stream left to subscribe to: these events are what make its activity log
  * replayable.
  */
 export async function listSessionEvents(

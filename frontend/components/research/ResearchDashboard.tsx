@@ -334,7 +334,7 @@ export function ResearchDashboard({
       } catch {
         if (!ignore) {
           setReportError(
-            "The report could not be loaded — the backend may be offline or still generating it."
+            "The report could not be loaded: the backend may be offline or still generating it."
           );
         }
       }
@@ -382,7 +382,7 @@ export function ResearchDashboard({
     setActionError(null);
     try {
       const clampMinutes = (value?: number) =>
-        Math.min(10, Math.max(1, value ?? 8));
+        Math.min(30, Math.max(1, value ?? 14));
       const body: StartResearchRequest = {
         question: session.question,
         depth: session.depth,
@@ -440,11 +440,16 @@ export function ResearchDashboard({
               }}
             >
               <StatusBadge status={status} />
-              {isConnected && isRunning && (
+              {isRunning && (
                 <span
+                  title={
+                    isConnected
+                      ? "Streaming live events from the research engine"
+                      : "Live stream is down; the timeline catches up from the stored event log"
+                  }
                   style={{
                     fontSize: "0.72rem",
-                    color: "var(--info)",
+                    color: isConnected ? "var(--info)" : "var(--text-muted)",
                     display: "flex",
                     alignItems: "center",
                     gap: 5,
@@ -452,7 +457,7 @@ export function ResearchDashboard({
                   }}
                 >
                   <span className="live-dot" aria-hidden="true" />
-                  Live
+                  {isConnected ? "Live" : "Reconnecting"}
                 </span>
               )}
               <span className="badge badge-gray" style={{ fontSize: "0.68rem" }}>
@@ -501,7 +506,7 @@ export function ResearchDashboard({
                 className="btn-glow"
                 onClick={handleLaunchAgain}
                 disabled={relaunching}
-                title="This run never started — launch it now with the same question and depth."
+                title="This run never started: launch it now with the same question and depth."
                 style={{
                   padding: "8px 14px",
                   fontSize: "0.8rem",
@@ -652,10 +657,10 @@ export function ResearchDashboard({
                 : timelineError
                 ? `${timelineError} Showing live updates only.`
                 : reconstructed
-                ? `Reconstructed from the saved report (${replayed?.activity.length ?? 0} entries) — this run predates stored event history.`
+                ? `Reconstructed from the saved report (${replayed?.activity.length ?? 0} entries). This run predates stored event history.`
                 : replayed && replayed.latestSeq > 0
                 ? `Replayed ${replayed.activity.length} stored events from this session's log${isConnected ? ", live updates appended below" : ""}.`
-                : "No stored events for this session yet — entries appear as the run progresses."}
+                : "No stored events for this session yet: entries appear as the run progresses."}
             </div>
             {timelineLoading ? (
               <SkeletonList rows={4} height={40} lines={1} />

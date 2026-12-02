@@ -148,7 +148,7 @@ export function SettingsPanel() {
           }}
         >
           {mode === "system"
-            ? `Following your operating system — currently ${resolved}.`
+            ? `Following your operating system. Currently ${resolved}.`
             : `Always ${resolved}.`}
         </p>
       </Section>

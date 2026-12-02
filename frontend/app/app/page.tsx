@@ -1,6 +1,13 @@
 "use client";
 
-import React, { Suspense, useCallback, useMemo, useState } from "react";
+import React, {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Menu, Sparkles } from "lucide-react";
@@ -12,6 +19,11 @@ import { Sidebar, type AppView } from "@/components/layout/Sidebar";
 import { SettingsPanel } from "@/components/panels/SettingsPanel";
 import { AboutPanel } from "@/components/panels/AboutPanel";
 import { useResearchSocket } from "@/lib/useResearchSocket";
+import {
+  clearActiveSession,
+  loadActiveSession,
+  saveActiveSession,
+} from "@/lib/sessionStore";
 import { sanitizeSearchQuery } from "@/lib/sanitize";
 import type { ResearchSession } from "@/lib/types";
 
@@ -40,6 +52,41 @@ function ResearchConsoleInner() {
   const { messages, activity, isConnected, connect, disconnect } =
     useResearchSocket();
 
+  // A reload mid-run lands back on the investigation instead of the home form.
+  // The restore runs once, on mount, and is deferred a tick so hydration has
+  // finished and the effect does not trigger a second synchronous render.
+  const restoredRef = useRef(false);
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      // The guard is set inside the callback, not before it: React runs effects
+      // twice in development, and the first run's cleanup cancels its timer, so
+      // a guard set on mount would swallow the restore entirely.
+      if (restoredRef.current) return;
+      restoredRef.current = true;
+      const stored = loadActiveSession();
+      if (!stored) return;
+      setSession(stored);
+      setView("research");
+      if (stored.status === "running" || stored.status === "initializing") {
+        connect(stored.id);
+      }
+    }, 0);
+    return () => window.clearTimeout(handle);
+  }, [connect]);
+
+  // The pointer is only worth keeping while the run can still be resumed.
+  useEffect(() => {
+    const last = messages[messages.length - 1];
+    if (!last) return;
+    if (
+      last.type === "completed" ||
+      last.type === "stopped" ||
+      last.type === "error"
+    ) {
+      clearActiveSession();
+    }
+  }, [messages]);
+
   const isDrawerViewport = () =>
     typeof window !== "undefined" &&
     window.matchMedia("(max-width: 1024px)").matches;
@@ -60,6 +107,7 @@ function ResearchConsoleInner() {
       setView(next);
       if (next === "home") {
         disconnect();
+        clearActiveSession();
         setSession(null);
         setRefreshTrigger((prev) => prev + 1);
       }
@@ -69,6 +117,7 @@ function ResearchConsoleInner() {
 
   const handleResearchStart = useCallback(
     (newSession: ResearchSession) => {
+      saveActiveSession(newSession);
       setSession(newSession);
       setView("research");
       setRefreshTrigger((prev) => prev + 1);
@@ -86,8 +135,10 @@ function ResearchConsoleInner() {
         selected.status === "running" ||
         selected.status === "initializing"
       ) {
+        saveActiveSession(selected);
         connect(selected.id);
       } else {
+        clearActiveSession();
         disconnect();
       }
     },

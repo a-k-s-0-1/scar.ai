@@ -21,7 +21,7 @@ interface MemoryPanelProps {
   className?: string;
 }
 
-type View = "list" | "search" | "conflicts" | "session" | "session-promote";
+type View = "list" | "search" | "conflicts" | "session";
 
 function timeAgo(date: string | null | undefined): string {
   if (!date) return "unknown";
@@ -111,7 +111,7 @@ export function MemoryPanel({ sessionId, className = "" }: MemoryPanelProps) {
 
   useEffect(() => {
     let ignore = false;
-    if (sessionId && (view === "session" || view === "session-promote")) {
+    if (sessionId && view === "session") {
       (async () => {
         try {
           setSessionLoading(true);
@@ -278,7 +278,9 @@ export function MemoryPanel({ sessionId, className = "" }: MemoryPanelProps) {
             </button>
           </div>
           {searchResults.length > 0 ? (
-            searchResults.map((item) => <MemoryItemKey key={item.id} item={item} />)
+            searchResults.map((item) => (
+              <MemoryItemKey key={item.id} item={item} onForget={forget} />
+            ))
           ) : searchQuery.trim() === "" ? null : (
             <div style={{ padding: 20, textAlign: "center", color: "var(--text-muted)", fontSize: "0.85rem" }}>
               {searchLoading ? "Searching…" : "No matches."}
@@ -338,7 +340,7 @@ export function MemoryPanel({ sessionId, className = "" }: MemoryPanelProps) {
                         ))}
                       </div>
                     )}
-                    {!conflictDetail && item.versions && item.versions.length > 1 && (
+                    {item.versions && item.versions.length > 1 && (
                       <button type="button" className="btn-secondary" style={{ marginTop: 8, padding: "3px 8px", fontSize: "0.72rem" }} onClick={() => setConflictDetail(conflictDetail === item.id ? null : item.id)}>
                         <GitBranch size={11} style={{ marginRight: 4 }} aria-hidden="true" />
                         {conflictDetail === item.id ? "Hide versions" : `${item.versions.length} versions`}
@@ -367,7 +369,14 @@ export function MemoryPanel({ sessionId, className = "" }: MemoryPanelProps) {
                 Session <span style={{ fontFamily: "ui-monospace, monospace" }}>{sessionId.slice(0, 8)}</span> contributed{" "}
                 {sessionItems.items.length} item(s) to long-term memory.
               </div>
-              {sessionItems.items.map((item) => <MemoryItemKey key={item.id} item={item} showSession />)}
+              {sessionItems.items.map((item) => (
+                <MemoryItemKey
+                  key={item.id}
+                  item={item}
+                  showSession
+                  onForget={forget}
+                />
+              ))}
               <div style={{ marginTop: 6, display: "flex", gap: 8, alignItems: "center", padding: "10px 12px", background: "var(--bg-subtle)", borderRadius: 8 }}>
                 <span style={{ fontSize: "0.8rem", color: "var(--text-secondary)" }}>Re-promote this session:</span>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
@@ -410,16 +419,19 @@ export function MemoryPanel({ sessionId, className = "" }: MemoryPanelProps) {
         </div>
       )}
 
-      {view === "session-promote" && sessionId && (
-        <div style={{ padding: 20, textAlign: "center", color: "var(--text-muted)", fontSize: "0.85rem" }}>
-          Switch to the Session view to see this session&apos;s contributions.
-        </div>
-      )}
     </div>
   );
 }
 
-function MemoryItemKey({ item, showSession }: { item: MemoryItemModel; showSession?: boolean }) {
+function MemoryItemKey({
+  item,
+  showSession,
+  onForget,
+}: {
+  item: MemoryItemModel;
+  showSession?: boolean;
+  onForget?: (id: string) => void;
+}) {
   return (
     <div style={{ padding: "10px 12px", background: "var(--bg-subtle)", borderRadius: 8, borderLeft: "2px solid var(--chart-3)" }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: 10 }}>
@@ -449,9 +461,18 @@ function MemoryItemKey({ item, showSession }: { item: MemoryItemModel; showSessi
             )}
           </div>
         </div>
-        <button type="button" className="btn-secondary" style={{ padding: "3px 8px", fontSize: "0.72rem" }} onClick={() => { }}>
-          <Archive size={12} aria-hidden="true" />
-        </button>
+        {onForget && (
+          <button
+            type="button"
+            className="btn-secondary"
+            title="Forget this memory item"
+            aria-label={`Forget ${item.kind} ${item.key}`}
+            style={{ padding: "3px 8px", fontSize: "0.72rem" }}
+            onClick={() => onForget(item.id)}
+          >
+            <Trash2 size={12} aria-hidden="true" />
+          </button>
+        )}
       </div>
     </div>
   );

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowRight, Brain, Home, Sparkles } from "lucide-react";
 
 export const metadata = {
-  title: "404 — Page Not Found",
+  title: "404: Page Not Found",
   description: "The requested trajectory or knowledge node does not exist in SCAR.",
 };
 

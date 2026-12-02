@@ -1,7 +1,7 @@
 // Tests for the facet coverage view model.
 //
 // Run with `npm test`. Node executes the TypeScript directly, so the real module
-// under test is the one the dashboard imports — no framework, no build step, and
+// under test is the one the dashboard imports: no framework, no build step, and
 // no duplicated expectations. This logic decides what the coverage panel shows, so
 // the interesting cases are the ones the panel must not get wrong: which snapshot
 // is newest, what a legacy run with no facet events looks like, and where the

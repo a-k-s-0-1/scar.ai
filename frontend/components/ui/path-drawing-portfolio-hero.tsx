@@ -303,7 +303,10 @@ export default function PathDrawingPortfolioHero({
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    setReady(true);
+    // Flip on the next frame rather than during the effect: the entrance
+    // transition has to start after the first paint to be visible at all.
+    const frame = requestAnimationFrame(() => setReady(true));
+    return () => cancelAnimationFrame(frame);
   }, []);
 
   if (!name) return null;

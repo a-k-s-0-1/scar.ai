@@ -82,7 +82,7 @@ const DEFINITIONS: Record<MetricKey, { title: string; body: string }> = {
   },
   nodes: {
     title: "KG Nodes",
-    body: "Entities fused from your claims into the knowledge graph — one node per distinct subject, concept, person, place, or event. Repeated mentions of the same entity across sources collapse into a single node.",
+    body: "Entities fused from your claims into the knowledge graph: one node per distinct subject, concept, person, place, or event. Repeated mentions of the same entity across sources collapse into a single node.",
   },
   edges: {
     title: "KG Edges",
@@ -115,7 +115,7 @@ export function DashboardStats({
 
   const coverageText = coverageKnown
     ? `${Math.round(stats.coverage * 100)}%`
-    : "—";
+    : "-";
 
   const callsKnown = typeof stats.llmCalls === "number";
   const contextKnown = typeof stats.contextChars === "number";
@@ -247,7 +247,7 @@ export function DashboardStats({
             )}
             {budgetNearlySpent && (
               <span style={{ color: "var(--warn)", fontWeight: 600 }}>
-                Budget nearly spent — the run stops when it hits this limit.
+                Budget nearly spent: the run stops when it hits this limit.
               </span>
             )}
           </div>
@@ -320,7 +320,7 @@ export function DashboardStats({
       <div className="coverage-grid" onKeyDown={onKeyDown}>
         <MetricCard
           label="Coverage"
-          value={coverageKnown ? coverageText : "—"}
+          value={coverageKnown ? coverageText : "-"}
           icon={<Gauge size={18} />}
           color="var(--chart-1)"
           active={openMetric === "coverage"}

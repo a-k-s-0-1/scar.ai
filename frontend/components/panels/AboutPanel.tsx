@@ -99,7 +99,7 @@ const CAPABILITIES = [
   {
     Icon: RotateCcw,
     title: "One-click synthesis retry",
-    body: "If the report summary fell back to rule-based text, a single button re-runs only the summarization step — cheap, fast, and it reuses everything the run already found.",
+    body: "If the report summary fell back to rule-based text, a single button re-runs only the summarization step: cheap, fast, and it reuses everything the run already found.",
   },
   {
     Icon: BarChart3,

@@ -21,7 +21,7 @@ const firaCode = Fira_Code({
 
 export const metadata: Metadata = {
   title: {
-    default: "SCAR — Self-Correcting Agent for Research",
+    default: "SCAR: Self-Correcting Agent for Research",
     template: "%s | SCAR",
   },
   description:
@@ -45,7 +45,7 @@ export const metadata: Metadata = {
     apple: "/icon.svg",
   },
   openGraph: {
-    title: "SCAR — Self-Correcting Agent for Research",
+    title: "SCAR: Self-Correcting Agent for Research",
     description:
       "Autonomous closed-loop research agent that discovers, extracts, cross-examines, and synthesizes verifiable evidence without hallucinations.",
     type: "website",
@@ -53,7 +53,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "SCAR — Self-Correcting Agent for Research",
+    title: "SCAR: Self-Correcting Agent for Research",
     description:
       "Autonomous closed-loop research agent powered by Iterative Knowledge Fusion and multi-LLM reasoning.",
   },

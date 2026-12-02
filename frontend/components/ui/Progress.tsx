@@ -3,7 +3,7 @@
 import React from "react";
 
 interface ProgressRingProps {
-  value: number; // 0–1
+  value: number; // 0 to 1
   size?: number;
   strokeWidth?: number;
   label?: string;
@@ -90,7 +90,7 @@ export function ProgressRing({
 }
 
 interface LinearProgressProps {
-  value: number; // 0–1
+  value: number; // 0 to 1
   height?: number;
   animated?: boolean;
 }

@@ -298,7 +298,7 @@ export function KnowledgeGraphView({ sessionId }: { sessionId: string }) {
             padding: 16,
           }}
         >
-          No knowledge graph yet — nodes appear once claims are fused.
+          No knowledge graph yet: nodes appear once claims are fused.
         </p>
       )}
 
@@ -315,7 +315,7 @@ export function KnowledgeGraphView({ sessionId }: { sessionId: string }) {
             {stats.edges} relationships)
           </span>
           {stats.total > MAX_NODES &&
-            ` — ${stats.total - MAX_NODES} smaller nodes hidden for clarity.`}{" "}
+            `: ${stats.total - MAX_NODES} smaller nodes hidden for clarity.`}{" "}
           Select any node to search it on Google, or pick an entity from the list
           below.
         </p>
@@ -333,7 +333,7 @@ export function KnowledgeGraphView({ sessionId }: { sessionId: string }) {
               color: "var(--text-secondary)",
             }}
           >
-            Entity index ({stats.entities.length}) — same entities as the graph
+            Entity index ({stats.entities.length}): same entities as the graph
           </summary>
           <ul
             style={{

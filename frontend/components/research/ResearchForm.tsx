@@ -23,21 +23,21 @@ const DEPTH_OPTIONS: {
     value: "shallow",
     label: "Quick",
     description: "3 iterations, rapid overview",
-    iterations: "~3 min",
+    iterations: "~6 min",
     Icon: Zap,
   },
   {
     value: "standard",
     label: "Standard",
     description: "5 iterations, balanced depth",
-    iterations: "~5 min",
+    iterations: "~14 min",
     Icon: Search,
   },
   {
     value: "deep",
     label: "Deep",
     description: "8 iterations, thorough analysis",
-    iterations: "~8 min",
+    iterations: "~30 min",
     Icon: Brain,
   },
 ];
@@ -65,10 +65,10 @@ export function ResearchForm({ onStart, initialQuestion = "" }: ResearchFormProp
         question: question.trim(),
         depth,
         min_sources_required: depth === "shallow" ? 5 : depth === "standard" ? 10 : 20,
-        // Must stay within the API's 1-10 minute ceiling; the iteration caps
-        // (3/5/8) usually bind first, this is the safety net.
+        // Calibrated per depth: recorded deep runs spend about two minutes per
+        // iteration, so eight iterations need 16 minutes plus provider backoff.
         max_research_time_minutes:
-          depth === "shallow" ? 5 : depth === "standard" ? 8 : 10,
+          depth === "shallow" ? 6 : depth === "standard" ? 14 : 30,
       };
       const session = await startResearch(body);
       onStart(session);
@@ -140,7 +140,7 @@ export function ResearchForm({ onStart, initialQuestion = "" }: ResearchFormProp
           }}
         >
           Multi-source search, claim extraction, contradiction detection, and
-          evidence-grounded reports — automatically.
+          evidence-grounded reports, automatically.
         </p>
       </div>
 

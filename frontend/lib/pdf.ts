@@ -8,7 +8,7 @@
 // octal escapes, which keeps byte offsets (and therefore the xref) exact.
 //
 // Character widths are estimated rather than read from the full Helvetica
-// metrics table — a line may break a character or two early, but text stays
+// metrics table: a line may break a character or two early, but text stays
 // inside the margins.
 
 import type { ResearchReport } from "./types";

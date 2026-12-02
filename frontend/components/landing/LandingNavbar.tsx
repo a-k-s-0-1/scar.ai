@@ -72,7 +72,7 @@ export function LandingNavbar() {
         {/* Brand - Clickable logo */}
         <Link
           href="/"
-          aria-label="SCAR — Self-Correcting Agent for Research Home"
+          aria-label="SCAR: Self-Correcting Agent for Research Home"
           title="SCAR Home"
           style={{
             display: "flex",

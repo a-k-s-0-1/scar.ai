@@ -51,7 +51,7 @@ export function SessionHistory({
       } catch {
         if (!ignore) {
           setError(
-            "Could not load past investigations — the backend may be offline."
+            "Could not load past investigations: the backend may be offline."
           );
         }
       } finally {
@@ -74,7 +74,7 @@ export function SessionHistory({
       const session = await getSession(id);
       onSelectSession(session);
     } catch {
-      setError("Could not open that investigation — it may have been deleted.");
+      setError("Could not open that investigation: it may have been deleted.");
     }
   };
 

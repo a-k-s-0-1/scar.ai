@@ -278,7 +278,7 @@ export interface WSMessage {
   };
   entities?: { entities?: number; aliases?: number; merges?: number };
   temporal_versions_suppressed?: number;
-  /** V2 2.3 — persisted transition telemetry (transition_recorded). */
+  /** V2 2.3: persisted transition telemetry (transition_recorded). */
   transition_id?: string;
   reward?: number;
   reward_components?: Record<string, number>;
@@ -758,7 +758,7 @@ export interface MemoryListResponse {
   items: MemoryItemModel[];
 }
 
-/** Where a remembered item came from — required for anything auditable. */
+/** Where a remembered item came from: required for anything auditable. */
 export interface MemoryProvenance {
   session_id?: string | null;
   learned_in_session?: string | null;

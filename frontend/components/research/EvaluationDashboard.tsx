@@ -43,7 +43,7 @@ function pct(value: number): string {
 }
 
 function signed(value: number | null | undefined): string {
-  if (value == null) return "—";
+  if (value == null) return "-";
   return value > 0 ? `+${value.toFixed(2)}` : value.toFixed(2);
 }
 
@@ -350,7 +350,7 @@ export function EvaluationDashboard({ className = "" }: EvaluationDashboardProps
                     <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>Dataset</div>
                     <div style={{ display: "flex", gap: 16, fontSize: "0.8rem" }}>
                       <span>Version <span style={{ fontFamily: "ui-monospace, monospace", color: "var(--text-primary)" }}>{datasetStats.version ?? formulas?.dataset_version ?? "?"}</span></span>
-                      <span>Hash <span style={{ fontFamily: "ui-monospace, monospace", color: "var(--text-secondary)", fontSize: "0.75rem" }}>{datasetStats.dataset_hash ?? "—"}</span></span>
+                      <span>Hash <span style={{ fontFamily: "ui-monospace, monospace", color: "var(--text-secondary)", fontSize: "0.75rem" }}>{datasetStats.dataset_hash ?? "-"}</span></span>
                       <span>Transitions <span style={{ fontVariantNumeric: "tabular-nums", fontWeight: 600 }}>{datasetStats.transitions}</span></span>
                       <span>Dropped <span style={{ fontVariantNumeric: "tabular-nums", color: datasetStats.dropped ? "var(--warn)" : "var(--text-muted)" }}>{datasetStats.dropped}</span></span>
                     </div>
@@ -482,7 +482,7 @@ export function EvaluationDashboard({ className = "" }: EvaluationDashboardProps
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <Hash size={13} style={{ color: "var(--text-muted)" }} aria-hidden="true" />
                       <span style={{ fontWeight: 700, fontSize: "0.82rem" }}>{run.policy.toUpperCase()}</span>
-                      <span style={{ color: "var(--text-muted)", fontSize: "0.72rem" }}>vs {run.baseline ?? "—"}</span>
+                      <span style={{ color: "var(--text-muted)", fontSize: "0.72rem" }}>vs {run.baseline ?? "-"}</span>
                       <span className="badge" style={{ background: "var(--border)", color: "var(--text-muted)", fontSize: "0.65rem" }}>
                         {run.status}
                       </span>
@@ -615,7 +615,7 @@ export function EvaluationDashboard({ className = "" }: EvaluationDashboardProps
                     value={wizardSessionIds}
                     onChange={(e) => setWizardSessionIds(e.target.value)}
                     style={{ width: "100%", padding: "6px 10px", border: "1px solid var(--border)", borderRadius: 6, background: "var(--bg-subtle)", color: "var(--text-primary)", fontSize: "0.82rem" }}
-                    placeholder="optional — leave blank for all sessions"
+                    placeholder="optional: leave blank for all sessions"
                   />
                 </div>
 
@@ -670,7 +670,7 @@ export function EvaluationDashboard({ className = "" }: EvaluationDashboardProps
               Evaluation report
             </span>
             <span style={{ marginLeft: "auto", fontSize: "0.72rem", color: "var(--text-muted)" }}>
-              {report.policy.toUpperCase()} vs {report.baseline ?? "—"}
+              {report.policy.toUpperCase()} vs {report.baseline ?? "-"}
             </span>
           </div>
 
@@ -760,7 +760,7 @@ export function EvaluationDashboard({ className = "" }: EvaluationDashboardProps
                           <td style={{ padding: "6px 8px", textAlign: "right", fontVariantNumeric: "tabular-nums", color: rewardColor(row.average_reward) }}>{signed(row.average_reward)}</td>
                           <td style={{ padding: "6px 8px", textAlign: "right", fontVariantNumeric: "tabular-nums", color: rewardColor(row.baseline_average_reward) }}>{signed(row.baseline_average_reward)}</td>
                           <td style={{ padding: "6px 8px", textAlign: "right", fontVariantNumeric: "tabular-nums", fontWeight: 600, color: row.reward_delta != null ? (row.reward_delta > 0 ? "var(--ok)" : row.reward_delta < 0 ? "var(--danger)" : "var(--text-muted)") : "var(--text-muted)" }}>
-                            {row.reward_delta != null ? (row.reward_delta > 0 ? "+" : "") + row.reward_delta.toFixed(2) : "—"}
+                            {row.reward_delta != null ? (row.reward_delta > 0 ? "+" : "") + row.reward_delta.toFixed(2) : "-"}
                           </td>
                         </tr>
                       ))
@@ -811,7 +811,7 @@ function ComparisonCard({ label, value, color }: { label: string; value: number 
     <div style={{ padding: "10px 14px", background: "var(--bg-subtle)", borderRadius: 8, textAlign: "center" }}>
       <div style={{ fontSize: "0.7rem", color: "var(--text-muted)", marginBottom: 4, textTransform: "uppercase", letterSpacing: "0.04em" }}>{label}</div>
       <div style={{ fontSize: "1.2rem", fontWeight: 700, color: color ?? "var(--text-primary)", fontVariantNumeric: "tabular-nums" }}>
-        {value != null ? (value > 0 ? "+" : "") + value.toFixed(2) : "—"}
+        {value != null ? (value > 0 ? "+" : "") + value.toFixed(2) : "-"}
       </div>
     </div>
   );

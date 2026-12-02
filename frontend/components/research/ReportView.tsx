@@ -430,7 +430,7 @@ export function ReportView({
             className="btn-glow"
             onClick={handleExportPdf}
             disabled={exporting}
-            title="Builds an A4 PDF of this report in your browser — no backend needed."
+            title="Builds an A4 PDF of this report in your browser, no backend needed."
             style={{
               padding: "8px 16px",
               fontSize: "0.82rem",
@@ -519,7 +519,7 @@ export function ReportView({
                   ? `Retried ${synthesisRetryCount} of ${MAX_SYNTHESIS_RETRIES} times; `
                   : ""}
                 the language model was unavailable, so this summary is
-                deterministic — the findings below are the extracted claims
+                deterministic: the findings below are the extracted claims
                 themselves. A retry costs one model call over the evidence
                 already gathered and starts no new web research.
               </p>
@@ -564,7 +564,7 @@ export function ReportView({
         )}
       </div>
 
-      {/* Jump navigation — sticks to the top while the reader scrolls. */}
+      {/* Jump navigation: sticks to the top while the reader scrolls. */}
       {sections.length > 1 && (
         <nav
           aria-label="Report sections"
@@ -691,9 +691,9 @@ export function ReportView({
             tone="var(--info)"
             hint={
               evidenceBandTotal > 0
-                ? `Evidence strength — high ${evidenceMix.high}, medium ${evidenceMix.medium}, low ${evidenceMix.low} (weighted by source quality, independent support, recency, agreement and extraction confidence).`
+                ? `Evidence strength: high ${evidenceMix.high}, medium ${evidenceMix.medium}, low ${evidenceMix.low} (weighted by source quality, independent support, recency, agreement and extraction confidence).`
                 : confidenceMix.high + confidenceMix.medium + confidenceMix.low > 0
-                  ? `Confidence spread — high ${confidenceMix.high}, medium ${confidenceMix.medium}, low ${confidenceMix.low}.`
+                  ? `Confidence spread: high ${confidenceMix.high}, medium ${confidenceMix.medium}, low ${confidenceMix.low}.`
                   : undefined
             }
           />
@@ -869,7 +869,7 @@ export function ReportView({
             label="Facts over time"
             count={versions.length}
             tone="var(--accent-ink)"
-            hint="The same fact observed at different dates. These are intentionally kept out of the conflicts list — only claims about the same period with incompatible values are disagreements."
+            hint="The same fact observed at different dates. These are intentionally kept out of the conflicts list: only claims about the same period with incompatible values are disagreements."
           />
           <div
             style={{
@@ -949,7 +949,7 @@ export function ReportView({
                           flexShrink: 0,
                         }}
                       >
-                        {version.valid_to ?? version.valid_from ?? "—"}
+                        {version.valid_to ?? version.valid_from ?? "-"}
                       </span>
                       <span style={{ flex: 1 }}>{version.text}</span>
                     </li>

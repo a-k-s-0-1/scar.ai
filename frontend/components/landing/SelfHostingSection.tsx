@@ -86,7 +86,7 @@ export function SelfHostingSection() {
                 }}
               >
                 <Terminal size={13} />
-                <span>bash — docker-compose</span>
+                <span>bash: docker-compose</span>
               </div>
             </div>
 

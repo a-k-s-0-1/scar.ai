@@ -31,14 +31,6 @@ class Settings(BaseSettings):
     )
     LOG_LEVEL: str = Field(default="INFO", description="Logging level")
 
-    # Research Limits
-    MAX_RESEARCH_TIME_MINUTES: int = Field(
-        default=10, description="Max session run time before timeout"
-    )
-    MAX_QUERIES_PER_SESSION: int = Field(
-        default=50, description="Max search queries per session"
-    )
-
     # Search API
     TAVILY_API_KEY: str = Field(default="", description="Tavily Search API key")
 
@@ -77,6 +69,37 @@ class Settings(BaseSettings):
         description="Approximate prompt+completion characters one session may send",
     )
 
+    # Adaptive routing (V2 2.5). The task picks the starting tier; these knobs decide
+    # when a session may pay for the expensive one and how long a provider that just
+    # failed is skipped before it is tried again.
+    LLM_LOCAL_TIER_ENABLED: bool = Field(
+        default=True,
+        description="Offer the free local tier first for classification tasks",
+    )
+    LLM_BUDGET_PRESSURE_THRESHOLD: float = Field(
+        default=0.8,
+        ge=0.1,
+        le=1.0,
+        description="Fraction of the call or context budget at which routing conserves",
+    )
+    LLM_PROVIDER_COOLDOWN_SECONDS: int = Field(
+        default=60,
+        ge=0,
+        le=3600,
+        description="How long a tier that just failed is skipped; doubles on repeat",
+    )
+    LLM_PROVIDER_COOLDOWN_MAX_SECONDS: int = Field(
+        default=600,
+        ge=0,
+        le=7200,
+        description="Ceiling for the doubling provider cooldown",
+    )
+    LLM_COMPLEXITY_CHAR_HINT: int = Field(
+        default=4000,
+        ge=100,
+        description="Prompt size at which extraction escalates to the deep tier",
+    )
+
     # HTTP request budgets per API key (in-process sliding window).
     HTTP_RATE_LIMIT_ENABLED: bool = Field(
         default=True, description="Enable request rate limiting on research endpoints"
@@ -98,6 +121,14 @@ class Settings(BaseSettings):
     )
     GROQ_API_KEY: str = Field(
         default="", description="Groq API key (Tier 3 reasoning & reports)"
+    )
+    GEMINI_MODEL: str = Field(
+        default="gemini-3.8-flash",
+        description="Gemini model for the bulk tier; swap it when a model is capacity-limited",
+    )
+    GROQ_MODEL: str = Field(
+        default="openai/gpt-oss-120b",
+        description="Groq model for the deep tier",
     )
     OLLAMA_BASE_URL: str = Field(
         default="http://localhost:11434", description="Local Ollama base URL (Tier 1)"
@@ -187,14 +218,16 @@ class Settings(BaseSettings):
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def parse_cors_origins(cls, v: str | list[str]) -> list[str]:
-        if isinstance(v, str):
-            try:
-                parsed = json.loads(v)
-                if isinstance(parsed, list):
-                    return [str(item) for item in parsed]
-            except Exception:
-                return [s.strip() for s in v.split(",") if s.strip()]
-        return v
+        """Accept a JSON list, a comma-separated string, or an already-parsed list."""
+        if isinstance(v, list):
+            return [str(item) for item in v]
+        try:
+            parsed = json.loads(v)
+        except json.JSONDecodeError:
+            return [s.strip() for s in v.split(",") if s.strip()]
+        if isinstance(parsed, list):
+            return [str(item) for item in parsed]
+        return [s.strip() for s in v.split(",") if s.strip()]
 
 
 @lru_cache

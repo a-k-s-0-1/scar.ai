@@ -64,7 +64,10 @@ class GeminiClient:
             return []
         return [float(value) for value in values]
 
-    @create_api_retry_decorator(max_attempts=3, min_wait=2.0, max_wait=10.0)
+    # One attempt only: the router's tier ladder is the retry mechanism for
+    # generation, and a hung provider otherwise costs three 45 s timeouts before
+    # the ladder ever gets to try the next tier.
+    @create_api_retry_decorator(max_attempts=1)
     async def generate(
         self,
         prompt: str,

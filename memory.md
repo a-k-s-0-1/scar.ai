@@ -71,7 +71,7 @@ To guarantee resilience against vendor rate limits, outages, and regional API ch
 
 | Tier | Provider | Default Model | Purpose / Task Types | Fallback Policy |
 |---|---|---|---|---|
-| **Tier 1** | Local Ollama | `llama3.2:latest` | Lightweight classification, query heuristics (`TaskType.CLASSIFY`) | Falls back to Tier 2 if Ollama is unreachable |
+| **Tier 1** | Local Ollama | `phi3:mini` (`OLLAMA_MODEL`) | Lightweight classification, query heuristics (`TaskType.CLASSIFY`) | Skipped in one flag, or automatically when Ollama is unreachable |
 | **Tier 2** | Google Gemini | `gemini-3.8-flash` | Structured claim extraction, summarization (`TaskType.EXTRACT`, `TaskType.SUMMARIZE`) | Falls back to Tier 3 (Groq) on error |
 | **Tier 3** | Groq Cloud | `openai/gpt-oss-120b` | High-reasoning contradiction analysis, gap detection, report synthesis (`TaskType.CONTRADICTION`, `TaskType.REASON`, `TaskType.REPORT`) | Falls back to Gemini Flash on error |
 
@@ -213,7 +213,7 @@ GROQ_API_KEY=<redacted>
 
 # Ollama Local Configuration
 OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=llama3.2:latest
+OLLAMA_MODEL=phi3:mini
 ```
 
 ### Frontend (`frontend/.env.local`)

@@ -596,6 +596,10 @@ async def extract_claims(content):
 
 ### Rate Limiting
 
+*Illustrative pattern.* The real quota is computed per session —
+`max(min_sources_required, target_sources) * 3` in `research_orchestrator.py` — and
+passed into `SearchAgent`. There is no module-level quota constant.
+
 ```python
 # ✅ GOOD: Respect API limits
 SEARCH_API_RATE_LIMIT = 50  # queries per session
@@ -920,6 +924,11 @@ async def execute_iteration(session_id):
 
 ### Environment Variables
 
+*Illustrative pattern only:* the names below are examples, not an inventory of this
+repository. Real settings are declared in `backend/app/config.py`.
+`MAX_RESEARCH_TIME_MINUTES`, formerly in this sample, was removed there on
+2026-12-02 when per-depth budgets replaced it.
+
 ```python
 # ✅ GOOD: Centralized config, sensible defaults
 from pydantic_settings import BaseSettings
@@ -931,7 +940,7 @@ class Settings(BaseSettings):
     
     # Optional with defaults
     SEARCH_RATE_LIMIT: int = 50
-    MAX_RESEARCH_TIME_MINUTES: int = 10
+    LLM_MAX_CALLS_PER_SESSION: int = 150
     RESEARCH_TIMEOUT_SECONDS: int = 600
     
     # Database

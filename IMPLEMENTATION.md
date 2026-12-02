@@ -235,9 +235,18 @@ API_KEY=change_me_in_production
 # App
 ENVIRONMENT=development
 LOG_LEVEL=INFO
+# Removed 2026-12-02 — kept only to show the V1 plan; see the note below.
 MAX_RESEARCH_TIME_MINUTES=10
 MAX_QUERIES_PER_SESSION=50
 ```
+
+> **These two settings no longer exist (removed 2026-12-02).** `app/config.py`
+> declares and reads neither; per-depth budgets replaced them. Wall-clock time now
+> comes from the depth profile (`backend/app/services/depth_config.py`: 6/14/30
+> minutes for shallow/standard/deep), and the per-session query cap is
+> `max(min_sources_required, target_sources) * 3` in the orchestrator. This block
+> is the V1 plan of record, not current configuration; the live template is the
+> root `.env.example`.
 
 ### Frontend `.env.example`
 
@@ -684,7 +693,7 @@ mypy==1.11.2
 
 6. Full error handling audit — every endpoint covered with proper HTTP status codes
 
-7. Request timeout middleware — hard kill sessions exceeding `MAX_RESEARCH_TIME_MINUTES`
+7. Request timeout middleware — hard kill sessions exceeding the session's time budget (the V1 plan's global `MAX_RESEARCH_TIME_MINUTES` was removed on 2026-12-02; per-depth budgets in `depth_config.py` replaced it)
 
 8. Structured logging audit — all services log timing, counts, errors
 

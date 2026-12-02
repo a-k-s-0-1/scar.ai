@@ -926,8 +926,6 @@ async def execute_iteration(session_id):
 
 *Illustrative pattern only:* the names below are examples, not an inventory of this
 repository. Real settings are declared in `backend/app/config.py`.
-`MAX_RESEARCH_TIME_MINUTES`, formerly in this sample, was removed there on
-2026-12-02 when per-depth budgets replaced it.
 
 ```python
 # ✅ GOOD: Centralized config, sensible defaults

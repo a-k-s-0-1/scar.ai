@@ -4,7 +4,7 @@ The pure modules are tested directly; the service is tested once against the in-
 database to prove the mapping from ORM rows onto those modules.
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,7 +28,7 @@ from app.services.ikf import (
 from app.services.ikf.claim_versioning import ClaimVersion
 from app.services.ikf.temporal import UNKNOWN_DATE_SCORE, UNKNOWN_WINDOW
 
-NOW = datetime(2026, 9, 29, tzinfo=timezone.utc)
+NOW = datetime(2026, 9, 29, tzinfo=UTC)
 
 
 def _ref(

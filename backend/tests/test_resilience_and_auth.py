@@ -174,5 +174,7 @@ async def test_already_judged_pairs_skip_the_llm(
 
     assert detected == []
     assert len(evaluated_prompts) == 1, "the judged pair must not be re-evaluated"
-    assert "Beta grids" in evaluated_prompts[0]
+    # The unjudged pair reaches the model whole: both beta claims, neither alpha.
+    assert b1.claim in evaluated_prompts[0]
+    assert b2.claim in evaluated_prompts[0]
     assert "Alpha cells" not in evaluated_prompts[0]

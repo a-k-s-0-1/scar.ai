@@ -4,7 +4,7 @@ The orchestrator helpers decide whether an iteration gets spent, so they are pin
 here rather than left to the offline suite's integration tests alone.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -22,7 +22,7 @@ from app.services.ikf import (
 from app.services.report_generator import ReportGenerator
 from app.services.research_orchestrator import ResearchOrchestrator
 
-NOW = datetime(2026, 9, 29, tzinfo=timezone.utc)
+NOW = datetime(2026, 9, 29, tzinfo=UTC)
 
 
 def _version(claim_id: str, value: str, year: int, predicate: str = "share_of") -> ClaimVersion:

@@ -1,9 +1,8 @@
 """Tests for long-term memory: the keep/forget policy, retrieval, embeddings and the service."""
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services.memory import (
     GeminiEmbeddings,
@@ -24,7 +23,7 @@ from app.services.memory import (
     tokenize,
 )
 
-NOW = datetime(2026, 9, 29, tzinfo=timezone.utc)
+NOW = datetime(2026, 9, 29, tzinfo=UTC)
 
 
 def _record(

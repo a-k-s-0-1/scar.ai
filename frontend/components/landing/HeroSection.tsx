@@ -48,17 +48,12 @@ export function HeroSection() {
         paddingBottom: "80px",
         overflow: "hidden",
       }}
-      className="landing-grid-bg"
     >
-      <div className="landing-hero-glow" aria-hidden="true" />
-
       {/* Path Drawing Animated Showcase */}
       <PathDrawingPortfolioHero
-        brand="S.C.A.R."
+        brand="SCAR"
         tagline="Research that doesn't hallucinate. It self-corrects via Iterative Knowledge Fusion (IKF) & JEV Policy."
-        eyebrow="AUTONOMOUS CLOSED-LOOP RESEARCH"
-        fromColor="#cda9e2"
-        toColor="#9b71b2"
+        eyebrow="Autonomous closed-loop research"
         className="min-h-[auto] pb-4 pt-6"
       >
         <div className="landing-container" style={{ position: "relative", zIndex: 1, width: "100%" }}>
@@ -76,7 +71,7 @@ export function HeroSection() {
                 margin: "0 auto 20px",
                 background: "var(--bg-card)",
                 border: "1px solid var(--accent-border)",
-                boxShadow: "0 10px 30px var(--shadow-card), 0 0 24px var(--accent-soft)",
+                boxShadow: "var(--shadow-card)",
               }}
             >
               <Search size={18} style={{ color: "var(--accent-ink)", flexShrink: 0 }} aria-hidden="true" />
@@ -112,7 +107,7 @@ export function HeroSection() {
                 />
                 <button
                   type="submit"
-                  className="btn-glow"
+                  className="btn-primary"
                   style={{
                     padding: "10px 18px",
                     fontSize: "0.88rem",
@@ -208,8 +203,7 @@ export function HeroSection() {
                       width: 9,
                       height: 9,
                       borderRadius: "50%",
-                      background: "#10b981",
-                      boxShadow: "0 0 10px #10b981",
+                      background: "var(--ok)",
                     }}
                     aria-hidden="true"
                   />
@@ -232,11 +226,11 @@ export function HeroSection() {
                 }}
               >
                 {[
-                  { label: "Sources Vetted", val: "24", icon: Search, col: "#38bdf8" },
-                  { label: "Claims Extracted", val: "93", icon: Layers, col: "#8b5cf6" },
-                  { label: "KG Nodes Mapped", val: "118", icon: Network, col: "#a855f7" },
-                  { label: "Contradictions", val: "2 Flagged", icon: Zap, col: "#f59e0b" },
-                  { label: "Asymptotic Coverage", val: "82.4%", icon: CheckCircle2, col: "#10b981" },
+                  { label: "Sources vetted", val: "24", icon: Search, col: "var(--chart-2)" },
+                  { label: "Claims extracted", val: "93", icon: Layers, col: "var(--accent)" },
+                  { label: "Graph nodes mapped", val: "118", icon: Network, col: "var(--chart-3)" },
+                  { label: "Contradictions", val: "2 flagged", icon: Zap, col: "var(--warn)" },
+                  { label: "Asymptotic coverage", val: "82.4%", icon: CheckCircle2, col: "var(--ok)" },
                 ].map((stat) => (
                   <div
                     key={stat.label}
@@ -262,7 +256,7 @@ export function HeroSection() {
                     </div>
                     <div
                       className="mono-num"
-                      style={{ fontSize: "1.2rem", fontWeight: 800, color: stat.col }}
+                      style={{ fontSize: "1.2rem", fontWeight: 800, color: "var(--text-primary)" }}
                     >
                       {stat.val}
                     </div>
@@ -275,8 +269,8 @@ export function HeroSection() {
                 style={{
                   padding: "12px 16px",
                   borderRadius: 10,
-                  background: "rgba(155, 113, 178, 0.08)",
-                  border: "1px solid rgba(155, 113, 178, 0.25)",
+                  background: "var(--bg-subtle)",
+                  border: "1px solid var(--border)",
                   fontSize: "0.82rem",
                   color: "var(--text-secondary)",
                   display: "flex",

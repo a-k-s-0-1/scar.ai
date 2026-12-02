@@ -92,7 +92,7 @@ export function ComparisonMatrix() {
           style={{
             overflow: "hidden",
             border: "1px solid var(--border)",
-            background: "rgba(18, 18, 24, 0.8)",
+            background: "var(--bg-card)",
           }}
         >
           <div
@@ -111,7 +111,7 @@ export function ComparisonMatrix() {
               }}
             >
               <thead>
-                <tr style={{ borderBottom: "1px solid var(--border)", background: "rgba(255, 255, 255, 0.02)" }}>
+                <tr style={{ borderBottom: "1px solid var(--border)", background: "var(--bg-subtle)" }}>
                   <th
                     style={{
                       padding: "18px 24px",
@@ -130,7 +130,7 @@ export function ComparisonMatrix() {
                       padding: "18px 24px",
                       fontSize: "0.85rem",
                       fontWeight: 700,
-                      color: "#94a3b8",
+                      color: "var(--text-muted)",
                       textTransform: "uppercase",
                       letterSpacing: "0.05em",
                       width: "35%",
@@ -147,8 +147,8 @@ export function ComparisonMatrix() {
                       textTransform: "uppercase",
                       letterSpacing: "0.05em",
                       width: "40%",
-                      background: "rgba(139, 92, 246, 0.08)",
-                      borderLeft: "1px solid rgba(139, 92, 246, 0.2)",
+                      background: "var(--accent-soft)",
+                      borderLeft: "1px solid var(--accent-border)",
                     }}
                   >
                     SCAR Autonomous Loop
@@ -193,7 +193,7 @@ export function ComparisonMatrix() {
                         <X
                           size={16}
                           style={{
-                            color: "#ef4444",
+                            color: "var(--danger)",
                             flexShrink: 0,
                             marginTop: 2,
                           }}
@@ -210,15 +210,15 @@ export function ComparisonMatrix() {
                         color: "var(--text-primary)",
                         verticalAlign: "top",
                         lineHeight: 1.5,
-                        background: "rgba(139, 92, 246, 0.04)",
-                        borderLeft: "1px solid rgba(139, 92, 246, 0.2)",
+                        background: "var(--accent-soft)",
+                        borderLeft: "1px solid var(--accent-border)",
                       }}
                     >
                       <div style={{ display: "flex", gap: 10, alignItems: "flex-start" }}>
                         <Check
                           size={16}
                           style={{
-                            color: "#10b981",
+                            color: "var(--ok)",
                             flexShrink: 0,
                             marginTop: 2,
                           }}

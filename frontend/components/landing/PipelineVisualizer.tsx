@@ -32,7 +32,7 @@ const STEPS: Step[] = [
     title: "Discovery & Credibility Scoring",
     short: "Search",
     icon: FileSearch,
-    color: "#38bdf8",
+    color: "var(--chart-2)",
     badge: "Tavily + Academic Scoring",
     description:
       "Issues adaptive web search queries based on the evolving investigation state. Each retrieved document is parsed, stripped of boilerplate, deduplicated via SHA-256 hashes, and assigned a domain credibility score (0.3 for blogs up to 0.95 for peer-reviewed academic journals).",
@@ -45,7 +45,7 @@ const STEPS: Step[] = [
     title: "Atomic Proposition Extraction",
     short: "Extract",
     icon: Scissors,
-    color: "#8b5cf6",
+    color: "var(--accent)",
     badge: "Structured Claim Triples",
     description:
       "Reads source documents sentence by sentence, decomposing unstructured narrative into atomic factual triples: (Subject, Predicate, Object). Each claim is assigned an extraction confidence rating (High / Medium / Low) and permanently bound to its source document.",
@@ -58,7 +58,7 @@ const STEPS: Step[] = [
     title: "Iterative Knowledge Fusion (IKF)",
     short: "Fuse",
     icon: Network,
-    color: "#a855f7",
+    color: "var(--chart-3)",
     badge: "Dynamic Knowledge Graph",
     description:
       "The IKF engine resolves mentions into canonical entities, forming a rich knowledge graph. Entities become nodes with types (concept, entity, mechanism, organization), while assertions become directional edges with cumulative weight. Multiple sources affirming the same relationship increase edge conviction.",
@@ -71,7 +71,7 @@ const STEPS: Step[] = [
     title: "Contradiction & Gap Detection",
     short: "Detect",
     icon: AlertTriangle,
-    color: "#f59e0b",
+    color: "var(--warn)",
     badge: "Empirical Conflict Isolation",
     description:
       "Pairs claims regarding the same entity and subjects them to rigorous cross-examination. Identifies empirical conflicts (e.g. Source A says 92% efficiency; Source B claims max 74%), classifies severity, and generates an explanatory note so discrepancies are never swept under the rug.",
@@ -84,7 +84,7 @@ const STEPS: Step[] = [
     title: "Judgment Evaluation Vector (JEV)",
     short: "Decide",
     icon: Brain,
-    color: "#ec4899",
+    color: "var(--danger)",
     badge: "Autonomous Convergence Policy",
     description:
       "Rather than stopping after an arbitrary prompt, the JEV engine calculates asymptotic knowledge coverage: 1 - exp(-1.6 * ratio). It tracks novelty across consecutive iterations. If novelty plateaus with high coverage, it triggers STOP; otherwise, it directs targeted queries to fill unexplored facets.",
@@ -98,7 +98,7 @@ const STEPS: Step[] = [
     title: "Evidence-Grounded Synthesis",
     short: "Synthesize",
     icon: FileText,
-    color: "#10b981",
+    color: "var(--ok)",
     badge: "Audited Report Generation",
     description:
       "Synthesizes an executive brief, core thematic findings, an interactive evidence table, and remaining unknowns. Every assertion is explicitly cited with bracketed references [1], [2] linked to origin URLs. Fallback provenance tags ensure total transparency regarding generation models.",
@@ -160,10 +160,7 @@ export function PipelineVisualizer() {
                   border: isSelected
                     ? `1px solid ${step.color}`
                     : "1px solid var(--border)",
-                  background: isSelected
-                    ? "rgba(255, 255, 255, 0.05)"
-                    : "rgba(255, 255, 255, 0.02)",
-                  boxShadow: isSelected ? `0 0 20px ${step.color}25` : "none",
+                  background: isSelected ? "var(--bg-subtle)" : "transparent",
                   cursor: "pointer",
                   display: "flex",
                   flexDirection: "column",
@@ -178,7 +175,7 @@ export function PipelineVisualizer() {
                     width: 36,
                     height: 36,
                     borderRadius: 8,
-                    background: `${step.color}18`,
+                    background: "color-mix(in srgb, " + step.color + " 14%, transparent)",
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
@@ -192,7 +189,7 @@ export function PipelineVisualizer() {
                     style={{
                       fontSize: "0.7rem",
                       fontWeight: 700,
-                      color: isSelected ? step.color : "var(--text-muted)",
+                      color: isSelected ? "var(--accent-ink)" : "var(--text-muted)",
                       textTransform: "uppercase",
                       letterSpacing: "0.05em",
                     }}
@@ -219,9 +216,8 @@ export function PipelineVisualizer() {
           className="landing-card"
           style={{
             padding: "clamp(20px, 4vw, 32px) clamp(16px, 4vw, 36px)",
-            border: `1px solid ${activeStep.color}40`,
-            background: "rgba(18, 18, 25, 0.9)",
-            boxShadow: `0 16px 40px rgba(0,0,0,0.5), 0 0 30px ${activeStep.color}15`,
+            border: `1px solid color-mix(in srgb, ${activeStep.color} 45%, var(--border))`,
+            background: "var(--bg-card)",
           }}
         >
           <div
@@ -241,12 +237,12 @@ export function PipelineVisualizer() {
                   fontSize: "0.72rem",
                   fontWeight: 700,
                   textTransform: "uppercase",
-                  color: activeStep.color,
+                  color: "var(--accent-ink)",
                   letterSpacing: "0.06em",
                   marginBottom: 6,
                 }}
               >
-                Phase 0{activeStep.id} • {activeStep.badge}
+                Phase 0{activeStep.id} / {activeStep.badge}
               </span>
               <h3 style={{ fontSize: "1.5rem", fontWeight: 800, color: "var(--text-primary)" }}>
                 {activeStep.title}
@@ -257,12 +253,12 @@ export function PipelineVisualizer() {
                 fontSize: "0.78rem",
                 padding: "6px 12px",
                 borderRadius: 8,
-                background: "rgba(255, 255, 255, 0.04)",
+                background: "var(--bg-subtle)",
                 border: "1px solid var(--border)",
                 color: "var(--text-secondary)",
               }}
             >
-              Engine: <strong style={{ color: "#e2e8f0" }}>{activeStep.modelTier}</strong>
+              Engine: <strong style={{ color: "var(--text-primary)" }}>{activeStep.modelTier}</strong>
             </span>
           </div>
 
@@ -282,12 +278,12 @@ export function PipelineVisualizer() {
               style={{
                 padding: "12px 18px",
                 borderRadius: 10,
-                background: "rgba(0, 0, 0, 0.4)",
-                border: "1px solid rgba(236, 72, 153, 0.3)",
+                background: "var(--bg-inset)",
+                border: "1px solid var(--border)",
                 marginBottom: 24,
                 fontFamily: "var(--font-mono)",
                 fontSize: "0.85rem",
-                color: "#f472b6",
+                color: "var(--text-secondary)",
                 overflowX: "auto",
               }}
             >

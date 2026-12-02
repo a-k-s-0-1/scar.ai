@@ -2,14 +2,12 @@
 
 import {
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
   type ReactNode,
 } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { useTheme } from "@/lib/preferences";
 
 function cn(...parts: Array<string | undefined | false>) {
   return parts.filter(Boolean).join(" ");
@@ -17,8 +15,6 @@ function cn(...parts: Array<string | undefined | false>) {
 
 type SvgPathDrawingTextAnimationProps = {
   text: string;
-  fromColor?: string;
-  toColor?: string;
   strokeWidth?: number;
   /** Seconds for one full draw pass */
   durationSec?: number;
@@ -126,8 +122,6 @@ async function measureExactDashLength(svg: SVGSVGElement): Promise<number> {
  */
 function SvgPathDrawingTextAnimation({
   text,
-  fromColor,
-  toColor,
   strokeWidth = 2,
   durationSec = 5.5,
   loop = false,
@@ -136,13 +130,6 @@ function SvgPathDrawingTextAnimation({
   fontSize = 88,
   className,
 }: SvgPathDrawingTextAnimationProps) {
-  const { resolved } = useTheme();
-  const isDark = resolved === "dark";
-  const startGradient = fromColor ?? (isDark ? "#cda9e2" : "#8754a1");
-  const endGradient = toColor ?? (isDark ? "#9b71b2" : "#321630");
-
-  const reactId = useId().replace(/:/g, "");
-  const gradientId = `pathGradient-${reactId}`;
   const svgRef = useRef<SVGSVGElement>(null);
   const textRef = useRef<SVGTextElement>(null);
   const [dashLength, setDashLength] = useState(0);
@@ -233,13 +220,6 @@ function SvgPathDrawingTextAnimation({
         aria-label={display}
         style={{ visibility: ready ? "visible" : "hidden" }}
       >
-        <defs>
-          <linearGradient id={gradientId} x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%" stopColor={startGradient} />
-            <stop offset="100%" stopColor={endGradient} />
-          </linearGradient>
-        </defs>
-
         <text
           ref={textRef}
           x="50%"
@@ -247,13 +227,13 @@ function SvgPathDrawingTextAnimation({
           textAnchor="middle"
           dominantBaseline="middle"
           fill="none"
-          stroke={`url(#${gradientId})`}
+          style={{ stroke: "var(--accent)" }}
           strokeWidth={strokeWidth}
           strokeLinejoin="round"
           strokeLinecap="round"
           fontSize={fontSize}
           fontWeight="bold"
-          fontFamily="system-ui, -apple-system, sans-serif"
+          fontFamily="IBM Plex Sans, sans-serif"
           letterSpacing="0.04em"
         >
           {display}
@@ -270,10 +250,6 @@ export type PathDrawingPortfolioHeroProps = {
   tagline?: string;
   /** Small label above the name (e.g. RESEARCH AI) */
   eyebrow?: string;
-  /** Gradient start color */
-  fromColor?: string;
-  /** Gradient end color */
-  toColor?: string;
   /** Restart drawing loop on finish */
   loop?: boolean;
   /** Seconds for one full draw pass */
@@ -290,9 +266,7 @@ export type PathDrawingPortfolioHeroProps = {
 export default function PathDrawingPortfolioHero({
   brand,
   tagline = "Self-Correcting Agent for Autonomous Research",
-  eyebrow = "AUTONOMOUS KNOWLEDGE FUSION",
-  fromColor,
-  toColor,
+  eyebrow = "Autonomous knowledge fusion",
   loop = false,
   durationSec = 4.5,
   children,
@@ -325,7 +299,7 @@ export default function PathDrawingPortfolioHero({
       <div className="relative z-10 flex w-full max-w-6xl flex-col items-center px-6 pb-10 pt-20 text-center sm:px-10 sm:pb-12">
         {eyebrow ? (
           <motion.p
-            className="mb-6 text-[0.7rem] font-medium uppercase tracking-[0.35em] text-[var(--text-muted)] sm:mb-8 sm:text-xs"
+            className="mb-6 text-[0.78rem] font-medium tracking-[0.12em] text-[var(--text-muted)] sm:mb-8 sm:text-[0.82rem]"
             initial={instant ? false : { opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
@@ -343,8 +317,6 @@ export default function PathDrawingPortfolioHero({
         >
           <SvgPathDrawingTextAnimation
             text={name}
-            fromColor={fromColor}
-            toColor={toColor}
             className="w-full min-h-[220px] sm:min-h-[300px] md:min-h-[380px]"
             fontSize={name.length > 12 ? 72 : name.length > 8 ? 96 : 148}
             viewBoxWidth={name.length > 8 ? 1100 : 860}
@@ -382,7 +354,7 @@ export default function PathDrawingPortfolioHero({
         <span className="text-[0.65rem] uppercase tracking-[0.28em]">Scroll</span>
         <span
           aria-hidden
-          className="path-drawing-scroll-cue block h-8 w-px origin-top bg-gradient-to-b from-[var(--text-muted)] to-transparent"
+          className="path-drawing-scroll-cue block h-8 w-px origin-top bg-[var(--text-muted)]"
         />
       </motion.a>
 

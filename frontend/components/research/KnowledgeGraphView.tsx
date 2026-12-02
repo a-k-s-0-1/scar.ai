@@ -118,10 +118,10 @@ export function KnowledgeGraphView({ sessionId }: { sessionId: string }) {
         const vis = await import("vis-network/standalone");
         if (disposed || !containerRef.current) return;
 
-        const nodeFontColor = readToken("--text-primary", "#e2e8f0");
-        const edgeColor = readToken("--chart-neutral", "#8e6c99");
-        const edgeHighlight = readToken("--accent", "#9b71b2");
-        const edgeFontColor = readToken("--text-muted", "#8e6c99");
+        const nodeFontColor = readToken("--text-primary", "#000000");
+        const edgeColor = readToken("--chart-neutral", "#5c6577");
+        const edgeHighlight = readToken("--accent", "#fca311");
+        const edgeFontColor = readToken("--text-muted", "#5c6577");
 
         const visNodes = new vis.DataSet(
           kept.map((n) => ({
@@ -131,9 +131,9 @@ export function KnowledgeGraphView({ sessionId }: { sessionId: string }) {
             color:
               readToken(
                 TYPE_TOKENS[n.entity_type || ""] || TYPE_TOKENS.default,
-                "#9b71b2"
+                "#fca311"
               ),
-            font: { color: nodeFontColor, size: 12, face: "Inter, sans-serif" },
+            font: { color: nodeFontColor, size: 12, face: "IBM Plex Sans, sans-serif" },
             shape: "dot",
             size: Math.min(24, 8 + (degree.get(n.id) || 0) * 2),
           }))

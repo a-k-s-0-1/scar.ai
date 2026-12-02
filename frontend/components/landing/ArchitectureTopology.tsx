@@ -9,7 +9,7 @@ export function ArchitectureTopology() {
       tier: "Tier 1: Local Edge",
       name: "Local Ollama (Llama 3.2)",
       task: "Zero-Latency Heuristics & Classification",
-      color: "#38bdf8",
+      color: "var(--chart-2)",
       icon: HardDrive,
       points: [
         "Runs 100% locally on CPU/GPU via Ollama REST API",
@@ -21,7 +21,7 @@ export function ArchitectureTopology() {
       tier: "Tier 2: High-Speed Extract",
       name: "Google Gemini 3.8 Flash",
       task: "Proposition Decomposition & Claim Triples",
-      color: "#8b5cf6",
+      color: "var(--accent)",
       icon: Zap,
       points: [
         "Structured JSON schema enforcement for (S, P, O) claims",
@@ -33,7 +33,7 @@ export function ArchitectureTopology() {
       tier: "Tier 3: Deep Reasoning",
       name: "Groq Cloud (GPT-OSS 120B)",
       task: "Contradiction Resolution & Synthesis",
-      color: "#10b981",
+      color: "var(--ok)",
       icon: Cpu,
       points: [
         "Massive parameter scale handles complex empirical contradictions",
@@ -102,7 +102,7 @@ export function ArchitectureTopology() {
                       style={{
                         fontSize: "0.72rem",
                         fontWeight: 700,
-                        color: t.color,
+                        color: "var(--accent-ink)",
                         textTransform: "uppercase",
                         letterSpacing: "0.06em",
                       }}
@@ -114,7 +114,7 @@ export function ArchitectureTopology() {
                         width: 32,
                         height: 32,
                         borderRadius: 8,
-                        background: `${t.color}15`,
+                        background: "color-mix(in srgb, " + t.color + " 14%, transparent)",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
@@ -197,12 +197,12 @@ export function ArchitectureTopology() {
             gap: 16,
             padding: "20px 24px",
             borderRadius: 14,
-            background: "rgba(255, 255, 255, 0.02)",
+            background: "var(--bg-subtle)",
             border: "1px solid var(--border)",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <ShieldCheck size={20} style={{ color: "#10b981", flexShrink: 0 }} />
+            <ShieldCheck size={20} style={{ color: "var(--ok)", flexShrink: 0 }} />
             <div>
               <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--text-primary)" }}>
                 Concurrency Semaphores
@@ -214,7 +214,7 @@ export function ArchitectureTopology() {
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <RefreshCw size={20} style={{ color: "#38bdf8", flexShrink: 0 }} />
+            <RefreshCw size={20} style={{ color: "var(--chart-2)", flexShrink: 0 }} />
             <div>
               <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--text-primary)" }}>
                 Tenacity Exponential Backoff
@@ -226,7 +226,7 @@ export function ArchitectureTopology() {
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-            <Database size={20} style={{ color: "#8b5cf6", flexShrink: 0 }} />
+            <Database size={20} style={{ color: "var(--accent)", flexShrink: 0 }} />
             <div>
               <div style={{ fontSize: "0.85rem", fontWeight: 700, color: "var(--text-primary)" }}>
                 Startup Reconciliation

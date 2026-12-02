@@ -272,7 +272,7 @@ export function MemoryPanel({ sessionId, className = "" }: MemoryPanelProps) {
               placeholder="Search prior knowledge…"
               style={{ flex: 1, padding: "8px 12px", border: "1px solid var(--border)", borderRadius: 8, background: "var(--bg-subtle)", color: "var(--text-primary)", fontSize: "0.85rem" }}
             />
-            <button type="button" className="btn-glow" onClick={runSearch} disabled={searchLoading || !searchQuery.trim()} style={{ padding: "8px 16px", fontSize: "0.82rem", display: "flex", alignItems: "center", gap: 6 }}>
+            <button type="button" className="btn-primary" onClick={runSearch} disabled={searchLoading || !searchQuery.trim()} style={{ padding: "8px 16px", fontSize: "0.82rem", display: "flex", alignItems: "center", gap: 6 }}>
               {searchLoading ? <Loader2 size={14} className="spin" aria-hidden="true" /> : <Search size={14} aria-hidden="true" />}
               {searchLoading ? "Searching…" : "Search"}
             </button>
@@ -401,7 +401,7 @@ export function MemoryPanel({ sessionId, className = "" }: MemoryPanelProps) {
                 </div>
                 <button
                   type="button"
-                  className="btn-glow"
+                  className="btn-primary"
                   onClick={runPromote}
                   disabled={promoteLoading}
                   style={{ marginLeft: "auto", padding: "6px 12px", fontSize: "0.78rem", display: "flex", alignItems: "center", gap: 6 }}

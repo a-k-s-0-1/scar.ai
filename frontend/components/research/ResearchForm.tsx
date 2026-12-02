@@ -126,7 +126,7 @@ export function ResearchForm({ onStart, initialQuestion = "" }: ResearchFormProp
             letterSpacing: "-0.02em",
           }}
         >
-          <span className="gradient-text">Ask anything.</span>
+          <span className="accent-text">Ask anything.</span>
           <br />
           <span style={{ color: "var(--text-primary)" }}>We&apos;ll research it.</span>
         </h2>
@@ -328,7 +328,7 @@ export function ResearchForm({ onStart, initialQuestion = "" }: ResearchFormProp
         {/* Submit */}
         <button
           type="submit"
-          className="btn-glow"
+          className="btn-primary"
           disabled={loading || !question.trim()}
           style={{
             width: "100%",

@@ -55,9 +55,7 @@ export function LandingNavbar() {
         zIndex: 50,
         width: "100%",
         borderBottom: "1px solid var(--border)",
-        background: "rgba(15, 15, 19, 0.82)",
-        backdropFilter: "blur(20px)",
-        WebkitBackdropFilter: "blur(20px)",
+        background: "var(--bg-header)",
       }}
     >
       <div
@@ -90,9 +88,8 @@ export function LandingNavbar() {
               width: 34,
               height: 34,
               borderRadius: 10,
-              background: "linear-gradient(135deg, #8b5cf6, #3b82f6)",
-              color: "#ffffff",
-              boxShadow: "0 0 16px rgba(139, 92, 246, 0.4)",
+              background: "var(--accent)",
+              color: "var(--on-accent)",
             }}
           >
             <Sparkles size={18} aria-hidden="true" />
@@ -104,21 +101,20 @@ export function LandingNavbar() {
                   fontSize: "1.1rem",
                   fontWeight: 800,
                   letterSpacing: "-0.02em",
-                  color: "#ffffff",
+                  color: "var(--text-primary)",
                 }}
               >
                 SCAR
               </span>
               <span
                 style={{
-                  fontSize: "0.62rem",
-                  fontWeight: 700,
-                  textTransform: "uppercase",
+                  fontSize: "0.66rem",
+                  fontWeight: 600,
                   padding: "2px 6px",
                   borderRadius: 4,
-                  background: "rgba(139, 92, 246, 0.2)",
-                  color: "#c4b5fd",
-                  border: "1px solid rgba(139, 92, 246, 0.3)",
+                  background: "var(--accent-soft)",
+                  color: "var(--accent-ink)",
+                  border: "1px solid var(--accent-border)",
                 }}
               >
                 Agent v1
@@ -190,7 +186,7 @@ export function LandingNavbar() {
               height: 36,
               borderRadius: 8,
               border: "1px solid var(--border)",
-              background: "rgba(255, 255, 255, 0.03)",
+              background: "var(--bg-subtle)",
               color: "var(--text-secondary)",
               transition: "all 0.15s ease",
             }}
@@ -207,7 +203,7 @@ export function LandingNavbar() {
 
           <Link
             href="/app"
-            className="btn-glow"
+            className="btn-primary"
             style={{
               display: "inline-flex",
               alignItems: "center",
@@ -248,9 +244,7 @@ export function LandingNavbar() {
               left: 0,
               right: 0,
               bottom: 0,
-              background: "rgba(0, 0, 0, 0.6)",
-              backdropFilter: "blur(4px)",
-              WebkitBackdropFilter: "blur(4px)",
+              background: "var(--overlay)",
               zIndex: 40,
             }}
           />
@@ -264,7 +258,7 @@ export function LandingNavbar() {
               display: "flex",
               flexDirection: "column",
               gap: 16,
-              boxShadow: "0 20px 40px rgba(0, 0, 0, 0.4)",
+              boxShadow: "var(--shadow-pop)",
               maxHeight: "calc(100vh - 68px)",
               overflowY: "auto",
             }}
@@ -353,7 +347,7 @@ export function LandingNavbar() {
               <Link
                 href="/app"
                 onClick={() => setMobileMenuOpen(false)}
-                className="btn-glow"
+                className="btn-primary"
                 style={{
                   display: "flex",
                   alignItems: "center",

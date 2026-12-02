@@ -55,9 +55,8 @@ export default function NotFound() {
                 width: 32,
                 height: 32,
                 borderRadius: 8,
-                background: "linear-gradient(135deg, #8b5cf6, #3b82f6)",
-                color: "#ffffff",
-                boxShadow: "0 0 14px rgba(139, 92, 246, 0.4)",
+                background: "var(--accent)",
+                color: "var(--on-accent)",
               }}
             >
               <Sparkles size={16} aria-hidden="true" />
@@ -76,7 +75,7 @@ export default function NotFound() {
 
           <Link
             href="/app"
-            className="btn-glow"
+            className="btn-primary"
             style={{
               display: "inline-flex",
               alignItems: "center",
@@ -112,7 +111,7 @@ export default function NotFound() {
             textAlign: "center",
             padding: "48px 32px",
             border: "1px solid var(--accent-border)",
-            boxShadow: "0 20px 50px rgba(0,0,0,0.3), 0 0 30px var(--accent-soft)",
+            boxShadow: "var(--shadow-card)",
             position: "relative",
           }}
         >
@@ -132,9 +131,7 @@ export default function NotFound() {
               fontWeight: 900,
               lineHeight: 1,
               letterSpacing: "-0.05em",
-              background: "linear-gradient(135deg, var(--accent) 0%, #38bdf8 100%)",
-              WebkitBackgroundClip: "text",
-              WebkitTextFillColor: "transparent",
+              color: "var(--accent)",
               marginBottom: 12,
             }}
           >
@@ -199,7 +196,7 @@ export default function NotFound() {
 
             <Link
               href="/app"
-              className="btn-glow"
+              className="btn-primary"
               style={{
                 display: "inline-flex",
                 alignItems: "center",

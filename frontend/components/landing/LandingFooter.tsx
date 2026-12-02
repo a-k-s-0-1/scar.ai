@@ -3,7 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import DitheredFooter from "@/components/ui/dithered-footer";
+import SiteFooter from "@/components/ui/site-footer";
 
 export function LandingFooter() {
   return (
@@ -21,9 +21,9 @@ export function LandingFooter() {
             style={{
               padding: "48px 32px",
               textAlign: "center",
-              background: "linear-gradient(135deg, rgba(155, 113, 178, 0.16) 0%, rgba(56, 189, 248, 0.08) 100%)",
-              border: "1px solid rgba(155, 113, 178, 0.35)",
-              boxShadow: "0 20px 50px rgba(0,0,0,0.5), 0 0 30px rgba(155, 113, 178, 0.15)",
+              background: "var(--bg-surface)",
+              border: "1px solid var(--accent-border)",
+              boxShadow: "var(--shadow-card)",
             }}
           >
             <span className="landing-badge" style={{ marginBottom: 14 }}>
@@ -54,7 +54,7 @@ export function LandingFooter() {
 
             <Link
               href="/app"
-              className="btn-glow"
+              className="btn-primary"
               style={{
                 display: "inline-flex",
                 alignItems: "center",
@@ -73,12 +73,11 @@ export function LandingFooter() {
         </div>
       </section>
 
-      {/* Dithered Footer with custom animated dot matrix & brand highlight */}
-      <DitheredFooter
-        brand="S.C.A.R."
+      <SiteFooter
+        brand="SCAR"
         brandHref="/"
-        tagline="Self-Correcting Agent for Research • Iterative Knowledge Fusion & Autonomous Verification."
-        accent="#9b71b2"
+        tagline="Self-Correcting Agent for Research. Iterative Knowledge Fusion and autonomous verification."
+        accent="var(--accent)"
         onSubscribe={async (email) => {
           // Simulation of newsletter / release alert subscription
           await new Promise((resolve) => setTimeout(resolve, 600));

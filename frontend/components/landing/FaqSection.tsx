@@ -82,11 +82,9 @@ export function FaqSection() {
                   borderRadius: 14,
                   overflow: "hidden",
                   border: isOpen
-                    ? "1px solid rgba(139, 92, 246, 0.4)"
+                    ? "1px solid var(--accent-border)"
                     : "1px solid var(--border)",
-                  background: isOpen
-                    ? "rgba(22, 22, 32, 0.9)"
-                    : "rgba(18, 18, 24, 0.6)",
+                  background: isOpen ? "var(--bg-card)" : "var(--bg-surface)",
                   transition: "all 0.2s ease",
                 }}
               >
@@ -128,7 +126,7 @@ export function FaqSection() {
                       fontSize: "0.92rem",
                       color: "var(--text-secondary)",
                       lineHeight: 1.7,
-                      borderTop: "1px solid rgba(255, 255, 255, 0.04)",
+                      borderTop: "1px solid var(--border)",
                       paddingTop: 16,
                     }}
                   >

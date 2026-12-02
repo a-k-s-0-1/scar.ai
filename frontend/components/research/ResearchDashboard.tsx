@@ -503,7 +503,7 @@ export function ResearchDashboard({
 
             {isPending && (
               <button
-                className="btn-glow"
+                className="btn-primary"
                 onClick={handleLaunchAgain}
                 disabled={relaunching}
                 title="This run never started: launch it now with the same question and depth."

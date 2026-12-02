@@ -427,7 +427,7 @@ export function ReportView({
         >
           <button
             type="button"
-            className="btn-glow"
+            className="btn-primary"
             onClick={handleExportPdf}
             disabled={exporting}
             title="Builds an A4 PDF of this report in your browser, no backend needed."
@@ -538,7 +538,7 @@ export function ReportView({
             {onRetrySynthesis && (
               <button
                 type="button"
-                className="btn-glow"
+                className="btn-primary"
                 onClick={handleRetrySynthesis}
                 disabled={
                   retryingSynthesis ||

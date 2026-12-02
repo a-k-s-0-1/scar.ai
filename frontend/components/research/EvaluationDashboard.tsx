@@ -643,7 +643,7 @@ export function EvaluationDashboard({ className = "" }: EvaluationDashboardProps
                 <div style={{ alignSelf: "end" }}>
                   <button
                     type="button"
-                    className="btn-glow"
+                    className="btn-primary"
                     onClick={runWizard}
                     disabled={wizardRunning}
                     style={{ padding: "8px 18px", fontSize: "0.85rem", display: "flex", alignItems: "center", gap: 6 }}

@@ -55,8 +55,8 @@ export function SelfHostingSection() {
             maxWidth: 780,
             margin: "0 auto 36px",
             overflow: "hidden",
-            background: "rgba(10, 10, 14, 0.95)",
-            border: "1px solid rgba(255, 255, 255, 0.12)",
+            background: "var(--code-bg)",
+            border: "1px solid var(--code-border)",
           }}
         >
           {/* Terminal Window Header */}
@@ -66,14 +66,14 @@ export function SelfHostingSection() {
               alignItems: "center",
               justifyContent: "space-between",
               padding: "12px 18px",
-              background: "rgba(255, 255, 255, 0.03)",
-              borderBottom: "1px solid var(--border)",
+              background: "var(--code-header)",
+              borderBottom: "1px solid var(--code-border)",
             }}
           >
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-              <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#ef4444" }} />
-              <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#f59e0b" }} />
-              <span style={{ width: 10, height: 10, borderRadius: "50%", background: "#10b981" }} />
+              <span style={{ width: 10, height: 10, borderRadius: "50%", background: "var(--danger)" }} />
+              <span style={{ width: 10, height: 10, borderRadius: "50%", background: "var(--warn)" }} />
+              <span style={{ width: 10, height: 10, borderRadius: "50%", background: "var(--ok)" }} />
               <div
                 style={{
                   display: "flex",
@@ -81,7 +81,7 @@ export function SelfHostingSection() {
                   gap: 6,
                   marginLeft: 10,
                   fontSize: "0.74rem",
-                  color: "var(--text-muted)",
+                  color: "var(--code-muted)",
                   fontFamily: "var(--font-mono)",
                 }}
               >
@@ -99,9 +99,9 @@ export function SelfHostingSection() {
                 gap: 6,
                 padding: "4px 10px",
                 borderRadius: 6,
-                background: copied ? "rgba(16, 185, 129, 0.15)" : "rgba(255, 255, 255, 0.05)",
-                border: copied ? "1px solid #10b981" : "1px solid var(--border)",
-                color: copied ? "#10b981" : "var(--text-secondary)",
+                background: copied ? "var(--ok-soft)" : "transparent",
+                border: copied ? "1px solid var(--ok-border)" : "1px solid var(--code-border)",
+                color: copied ? "var(--ok)" : "var(--code-ink)",
                 fontSize: "0.74rem",
                 cursor: "pointer",
                 transition: "all 0.15s ease",
@@ -121,7 +121,7 @@ export function SelfHostingSection() {
               fontFamily: "var(--font-mono)",
               fontSize: "0.86rem",
               lineHeight: 1.65,
-              color: "#e2e8f0",
+              color: "var(--code-ink)",
               overflowX: "auto",
             }}
           >
@@ -152,7 +152,7 @@ export function SelfHostingSection() {
           </div>
 
           <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-            <Server size={18} style={{ color: "#38bdf8", flexShrink: 0, marginTop: 3 }} />
+            <Server size={18} style={{ color: "var(--chart-2)", flexShrink: 0, marginTop: 3 }} />
             <div>
               <div style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--text-primary)" }}>
                 Full WebSocket Streaming
@@ -164,7 +164,7 @@ export function SelfHostingSection() {
           </div>
 
           <div style={{ display: "flex", gap: 12, alignItems: "flex-start" }}>
-            <Server size={18} style={{ color: "#10b981", flexShrink: 0, marginTop: 3 }} />
+            <Server size={18} style={{ color: "var(--ok)", flexShrink: 0, marginTop: 3 }} />
             <div>
               <div style={{ fontSize: "0.9rem", fontWeight: 700, color: "var(--text-primary)" }}>
                 Production Security Ready

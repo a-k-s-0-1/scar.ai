@@ -219,7 +219,7 @@ function ResearchConsoleInner() {
                 padding: "6px 12px",
                 borderRadius: 8,
                 border: "1px solid var(--border)",
-                background: "rgba(255,255,255,0.02)",
+                background: "var(--bg-subtle)",
                 transition: "all 0.15s ease",
               }}
               title="Return to SCAR Overview & Documentation"
@@ -269,7 +269,7 @@ function ResearchConsoleInner() {
                 </p>
                 <button
                   type="button"
-                  className="btn-glow"
+                  className="btn-primary"
                   onClick={() => navigate("home")}
                   style={{ padding: "10px 18px", fontSize: "0.85rem" }}
                 >

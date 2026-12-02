@@ -42,7 +42,7 @@ async def configured_db(tmp_path: Path) -> AsyncGenerator[tuple[AsyncEngine, Pat
 
 
 @pytest.mark.asyncio
-async def test_configure_enables_wal_and_busy_timeout(
+async def test_configure_enables_wal_busy_timeout_and_memory_temp_store(
     configured_db: tuple[AsyncEngine, Path],
 ) -> None:
     engine, _path = configured_db
@@ -50,9 +50,12 @@ async def test_configure_enables_wal_and_busy_timeout(
     async with engine.connect() as conn:
         journal_mode = (await conn.exec_driver_sql("PRAGMA journal_mode")).scalar()
         busy_timeout = (await conn.exec_driver_sql("PRAGMA busy_timeout")).scalar()
+        temp_store = (await conn.exec_driver_sql("PRAGMA temp_store")).scalar()
 
     assert str(journal_mode).lower() == "wal"
     assert int(busy_timeout) == SQLITE_BUSY_TIMEOUT_MS
+    # 2 is SQLITE_TEMP_STORE_MEMORY: large sorts must not need the OS temp dir.
+    assert int(temp_store) == 2
 
 
 @pytest.mark.asyncio

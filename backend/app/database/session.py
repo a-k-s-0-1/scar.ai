@@ -46,6 +46,11 @@ def configure_sqlite(engine: AsyncEngine) -> None:
     watching a live run. Write-ahead logging lets readers keep reading the last
     committed snapshot while a writer is active, and a busy timeout makes the
     remaining writer-versus-writer contention wait instead of erroring.
+
+    Temp storage stays in memory because SQLite spills large sorts (ordering rows
+    that carry embeddings, for example) to a file in the OS temp directory, and on
+    a machine where that directory refuses writes the query dies with ``unable to
+    open database file``. Keeping temp tables in memory removes that dependency.
     """
     if engine.url.get_backend_name() != "sqlite":
         return
@@ -56,6 +61,7 @@ def configure_sqlite(engine: AsyncEngine) -> None:
         try:
             cursor.execute("PRAGMA journal_mode=WAL")
             cursor.execute(f"PRAGMA busy_timeout={SQLITE_BUSY_TIMEOUT_MS}")
+            cursor.execute("PRAGMA temp_store=MEMORY")
         finally:
             cursor.close()
 

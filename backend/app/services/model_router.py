@@ -12,7 +12,7 @@ decide the order of attempts and record why.
 
 Rules, in the order they apply:
 
-1. **Task default.** Classification starts local, extraction and summarisation start
+1. **Task default.** Classification starts on the fast tier, extraction and summarisation start
    bulk, everything else starts deep. This is the V1 cascade, expressed as a ladder.
 2. **Escalation on demand.** A demanding extraction (prompt at or above the complexity
    hint) starts deep, because the bulk model is where long structured extraction
@@ -39,19 +39,19 @@ DEFAULT_COOLDOWN_CAP_SECONDS = 600.0
 class Tier(StrEnum):
     """Inference tiers, ordered cheapest first."""
 
-    LOCAL = "local"
+    FAST = "fast"
     BULK = "bulk"
     DEEP = "deep"
 
 
-_TIER_ORDER = {Tier.LOCAL: 0, Tier.BULK: 1, Tier.DEEP: 2}
+_TIER_ORDER = {Tier.FAST: 0, Tier.BULK: 1, Tier.DEEP: 2}
 
-# Task labels that should try the free local tier first.
-LOCAL_FIRST_TASKS = frozenset({"classify"})
+# Task labels that should try the fast, cheapest tier first.
+FAST_FIRST_TASKS = frozenset({"classify"})
 # Task labels that sit comfortably on the bulk tier unless the prompt is demanding.
 BULK_TASKS = frozenset({"extract", "summarize"})
 
-LOCAL_LADDER = (Tier.LOCAL, Tier.BULK, Tier.DEEP)
+FAST_LADDER = (Tier.FAST, Tier.BULK, Tier.DEEP)
 BULK_LADDER = (Tier.BULK, Tier.DEEP)
 DEEP_LADDER = (Tier.DEEP, Tier.BULK)
 
@@ -64,7 +64,7 @@ class RoutingContext:
     prompt_chars: int = 0
     call_fraction: float = 0.0
     context_fraction: float = 0.0
-    local_enabled: bool = True
+    fast_enabled: bool = True
     degraded: tuple[str, ...] = ()
     budget_pressure: float = DEFAULT_BUDGET_PRESSURE
     complexity_chars: int = DEFAULT_COMPLEXITY_CHARS
@@ -98,8 +98,8 @@ class RoutingPlan:
 def _base_ladder(task: str, demanding: bool) -> tuple[Tier, ...]:
     """The task's ladder when nothing else is known, i.e. the V1 cascade."""
     name = (task or "").lower()
-    if name in LOCAL_FIRST_TASKS:
-        return LOCAL_LADDER
+    if name in FAST_FIRST_TASKS:
+        return FAST_LADDER
     if name in BULK_TASKS:
         return DEEP_LADDER if demanding else BULK_LADDER
     return DEEP_LADDER
@@ -117,9 +117,9 @@ def plan_route(context: RoutingContext) -> RoutingPlan:
     reasons: list[str] = []
     downgraded = False
 
-    if not context.local_enabled:
-        ladder = [tier for tier in ladder if tier is not Tier.LOCAL]
-        reasons.append("local tier disabled")
+    if not context.fast_enabled:
+        ladder = [tier for tier in ladder if tier is not Tier.FAST]
+        reasons.append("fast tier disabled")
 
     if context.under_pressure:
         cheapest_first = sorted(ladder, key=_TIER_ORDER.__getitem__)

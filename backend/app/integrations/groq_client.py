@@ -1,4 +1,4 @@
-"""Groq API client (llama-3.1-70b-versatile / llama-3.3-70b-versatile) via OpenAI-compatible REST API."""
+"""Groq API client (fast and deep tier models) via the OpenAI-compatible REST API."""
 
 import httpx
 

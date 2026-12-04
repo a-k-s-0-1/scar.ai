@@ -58,11 +58,35 @@ Keep `ssl=require`; asyncpg does not accept `sslmode`.
 | `TAVILY_API_KEY` | Tavily key |
 | `GEMINI_API_KEY` | Google AI Studio key |
 | `GROQ_API_KEY` | Groq key |
-| `LLM_LOCAL_TIER_ENABLED` | `false` (no Ollama in the container) |
+| `LLM_FAST_TIER_ENABLED` | `true` (Groq fast tier; set `false` to skip it) |
+| `GROQ_FAST_MODEL` | `llama-3.1-8b-instant` (must differ from `GROQ_MODEL`) |
 | `LOG_LEVEL` | `INFO` |
 
 Do **not** set `ENVIRONMENT=development`: that switches the schema to `create_all`
 (not migrations) and relaxes API-key enforcement.
+
+### Accounts and payments
+
+The application starts with `PAYMENT_PROVIDER=dev`, which is a local simulator and
+is refused outside development. A deployment that should take money needs:
+
+| Variable | Value |
+|---|---|
+| `PAYMENT_PROVIDER` | `razorpay` |
+| `RAZORPAY_KEY_ID` | Razorpay key id (`rzp_live_…`) |
+| `RAZORPAY_KEY_SECRET` | Razorpay key secret |
+| `RAZORPAY_WEBHOOK_SECRET` | the secret you set on the webhook below |
+
+Then in the Razorpay dashboard add webhook `https://<service>.onrender.com/api/billing/webhook`
+with the events `payment.captured` and `order.paid`, using the webhook secret above.
+Checkout alone is not enough: the webhook is what fulfils a purchase when the
+customer's browser never returns to the site. Deploying with the `dev` provider
+leaves the pricing page saying buying is switched off (`PAYMENT_PROVIDER=disabled`)
+or simulating (`dev`); it never charges.
+
+Run the additive migration before serving traffic: `alembic upgrade head` (migration
+`004_accounts_and_billing`) creates the seven new tables without altering any
+research table. The development `create_all` path seeds the package catalogue itself.
 
 5. Health check path: `/health`.
 6. Deploy, then confirm `https://<service>.onrender.com/health` returns 200. If the
@@ -125,5 +149,6 @@ Docker notes:
 ## Production checklist
 
 Before calling a deployment production-ready, see the hardening list in
-[STATUS.md](STATUS.md#production-hardening): static API key, in-process rate limits,
-no per-user isolation, and no automated deploy job.
+[STATUS.md](STATUS.md#production-hardening): the operator key still sees every
+session, rate limits are in-process, the gateway has not been exercised with a live
+Razorpay key, and there is no automated deploy job.

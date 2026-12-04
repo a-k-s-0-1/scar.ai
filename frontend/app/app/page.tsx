@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Menu, Sparkles } from "lucide-react";
 import { ResearchForm } from "@/components/research/ResearchForm";
+import { AccountMenu } from "@/components/billing/AccountMenu";
 import { ResearchDashboard } from "@/components/research/ResearchDashboard";
 import { EvaluationDashboard } from "@/components/research/EvaluationDashboard";
 import { MemoryPanel } from "@/components/research/MemoryPanel";
@@ -207,6 +208,7 @@ function ResearchConsoleInner() {
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <AccountMenu />
             <Link
               href="/"
               style={{

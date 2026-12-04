@@ -6,6 +6,7 @@ from typing import Any, Optional
 
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     DateTime,
     Float,
     ForeignKey,
@@ -357,6 +358,13 @@ class MemoryItem(Base):
     __tablename__ = "memory_items"
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    #: Owner of this knowledge. NULL means a legacy or service-identity row:
+    #: it is visible only to the service identity, never to a signed-in account.
+    user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
+    )
     kind: Mapped[str] = mapped_column(String(40), nullable=False, index=True)
     #: Stable dedupe key derived from the content, so re-learning updates instead of
     #: duplicating. Indexed because every write looks the item up first.
@@ -382,6 +390,12 @@ class MemoryItem(Base):
 
 
 Index("idx_memory_kind_key", MemoryItem.kind, MemoryItem.key)
+Index(
+    "idx_memory_owner_kind_key",
+    MemoryItem.user_id,
+    MemoryItem.kind,
+    MemoryItem.key,
+)
 
 
 class EdgeProvenance(Base):
@@ -581,6 +595,7 @@ Index(
 )
 
 
+
 class RLPolicy(Base):
     """A learned offline policy, stored as its full JSON payload.
 
@@ -600,6 +615,13 @@ class RLPolicy(Base):
     dataset_version: Mapped[str | None] = mapped_column(String(40), nullable=True)
     dataset_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
     baseline: Mapped[str] = mapped_column(String(20), default="JEV", nullable=False)
+    #: ``global`` learns from every user's runs; ``user`` learns only from its owner.
+    scope: Mapped[str] = mapped_column(String(10), default="global", nullable=False)
+    owner_user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
+    )
     samples: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     sessions: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     active: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False, index=True)
@@ -733,3 +755,252 @@ Index(
 )
 Index("idx_claims_subject_predicate", Claim.subject, Claim.predicate)
 Index("idx_session_events_session_seq", SessionEvent.session_id, SessionEvent.seq)
+
+
+class TrainingEvent(Base):
+    """One incremental fold of a session into a policy, at most once per scope.
+
+    Online training runs after a completed research. The marker is what makes that
+    idempotent: a retried write-heavy completion, or an operator triggering the learner
+    again, must not fold the same transitions into the same table twice.
+    """
+
+    __tablename__ = "rl_training_events"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    session_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("research_sessions.id", ondelete="CASCADE"),
+        nullable=False,
+    )
+    #: ``global`` or ``user`` — the scope the fold was applied to.
+    scope: Mapped[str] = mapped_column(String(10), nullable=False)
+    owner_user_id: Mapped[str | None] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=True,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+Index(
+    "idx_training_event_session_scope",
+    TrainingEvent.session_id,
+    TrainingEvent.scope,
+    TrainingEvent.owner_user_id,
+    unique=True,
+)
+Index(
+    "idx_policy_scope_owner_active",
+    RLPolicy.scope,
+    RLPolicy.owner_user_id,
+    RLPolicy.active,
+)
+
+
+# ─── Accounts, credits and payments (subscription.md) ─────────────────────
+# Additive throughout. ``users`` stays the principal registry that
+# ``research_sessions.user_id`` already points at, and an ``accounts`` row carries
+# the credentials for one of those principals, so nothing that reads the research
+# tables has to change. Development builds its schema with ``create_all``, so these
+# tables land there with no SQLite table rebuild.
+
+
+class Account(Base):
+    """Email/password credentials for one research principal.
+
+    The principal itself is the legacy ``users`` row, so a session started by a
+    signed-in account is still owned through ``research_sessions.user_id``. Signup
+    creates both rows, and the ``users`` row keeps a random, inert ``api_key``:
+    only the configured service key authenticates as that principal.
+    """
+
+    __tablename__ = "accounts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    user_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        unique=True,
+        index=True,
+    )
+    #: Stored stripped and lowercased, so one address cannot register twice.
+    email: Mapped[str] = mapped_column(
+        String(320), nullable=False, unique=True, index=True
+    )
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    display_name: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    #: Set when the free starter pack is granted. Null means it is still owed,
+    #: which is what makes the grant happen exactly once per account.
+    starter_pack_granted_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+    user: Mapped["User"] = relationship("User")
+    balances: Mapped[list["CreditBalance"]] = relationship(
+        "CreditBalance", cascade="all, delete-orphan"
+    )
+
+
+class AuthSession(Base):
+    """One bearer token, stored only as the SHA-256 hash of the token.
+
+    Nothing replayable lives in this table: a stolen dump yields hashes, not
+    tokens. Logout sets ``revoked_at`` instead of deleting the row, so the audit
+    can still say when a token stopped working.
+    """
+
+    __tablename__ = "auth_sessions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    account_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("accounts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    token_hash: Mapped[str] = mapped_column(
+        String(64), nullable=False, unique=True, index=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, index=True
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+
+    account: Mapped["Account"] = relationship("Account")
+
+
+class CreditBalance(Base):
+    """Per-depth credit balance for one account.
+
+    One row per (account, depth) with a ``balance >= 0`` check: starting a
+    research decrements inside a single ``UPDATE ... WHERE balance > 0``, so two
+    concurrent starts cannot spend the same last credit twice.
+    """
+
+    __tablename__ = "credit_balances"
+    __table_args__ = (CheckConstraint("balance >= 0", name="ck_credit_balances_balance"),)
+
+    account_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("accounts.id", ondelete="CASCADE"),
+        primary_key=True,
+    )
+    #: Credit bucket: ``basic``, ``standard`` or ``deep``. A shallow research
+    #: spends a basic credit; the two deeper depths map to their own bucket.
+    depth: Mapped[str] = mapped_column(String(20), primary_key=True)
+    balance: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, onupdate=utc_now, nullable=False
+    )
+
+
+class CreditTransaction(Base):
+    """One auditable change to a balance: a grant or a consumed credit."""
+
+    __tablename__ = "credit_transactions"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    account_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("accounts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    depth: Mapped[str] = mapped_column(String(20), nullable=False)
+    #: Signed: a grant is positive, a consumed credit is -1.
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    #: ``starter``, ``purchase`` or ``consume``.
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    balance_after: Mapped[int] = mapped_column(Integer, nullable=False)
+    package_code: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    reference: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class Package(Base):
+    """A purchasable (or the one free starter) bundle of per-depth credits."""
+
+    __tablename__ = "packages"
+
+    code: Mapped[str] = mapped_column(String(40), primary_key=True)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    #: ``starter`` (free, one-time) or ``paid``.
+    kind: Mapped[str] = mapped_column(String(20), nullable=False)
+    price_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="INR", nullable=False)
+    credits_basic: Mapped[int] = mapped_column(Integer, nullable=False)
+    credits_standard: Mapped[int] = mapped_column(Integer, nullable=False)
+    credits_deep: Mapped[int] = mapped_column(Integer, nullable=False)
+    active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    sort_order: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+
+
+class Purchase(Base):
+    """One attempt to buy a package through a payment provider.
+
+    ``credits`` is a snapshot of what the package offered at checkout, so a later
+    catalogue change cannot change what a past payment bought. ``status`` moves
+    ``created`` -> ``paid`` or ``created`` -> ``failed``, and the conditional
+    update in the fulfilment path is what makes a webhook replay grant once.
+    """
+
+    __tablename__ = "purchases"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=generate_uuid)
+    account_id: Mapped[str] = mapped_column(
+        String(36),
+        ForeignKey("accounts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    # RESTRICT on purpose: a package with purchases behind it must not be
+    # deleted out from under its history. Retire it with ``active = False``.
+    package_code: Mapped[str] = mapped_column(
+        String(40),
+        ForeignKey("packages.code", ondelete="RESTRICT"),
+        nullable=False,
+    )
+    provider: Mapped[str] = mapped_column(String(20), nullable=False)
+    provider_order_id: Mapped[str] = mapped_column(
+        String(120), nullable=False, unique=True, index=True
+    )
+    #: Null while the order is unpaid; unique so one payment pays one purchase.
+    provider_payment_id: Mapped[str | None] = mapped_column(
+        String(120), nullable=True, unique=True, index=True
+    )
+    #: ``created``, ``paid`` or ``failed``.
+    status: Mapped[str] = mapped_column(
+        String(20), default="created", nullable=False, index=True
+    )
+    amount_paise: Mapped[int] = mapped_column(Integer, nullable=False)
+    currency: Mapped[str] = mapped_column(String(3), default="INR", nullable=False)
+    #: Snapshot of the credits bought: {"basic": 5, "standard": 3, "deep": 2}.
+    credits: Mapped[dict[str, Any]] = mapped_column(JsonType, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, nullable=False
+    )
+    paid_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    failure_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+Index("idx_purchase_account_created", Purchase.account_id, Purchase.created_at)

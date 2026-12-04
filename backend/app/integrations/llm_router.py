@@ -1,6 +1,6 @@
 """Hybrid Multi-Provider Model Router.
 
-Routes tasks across Tier 1 (local Ollama), Tier 2 (Gemini Flash) and Tier 3 (Groq
+Routes tasks across Tier 1 (Groq fast model), Tier 2 (Gemini Flash) and Tier 3 (Groq
 120B) with automatic fallback.
 
 The *order* of the attempts is decided by the adaptive policy in
@@ -25,7 +25,6 @@ from app.api.errors import (
 from app.config import get_settings
 from app.integrations.gemini_client import GeminiClient
 from app.integrations.groq_client import GroqClient
-from app.integrations.ollama_client import OllamaClient
 from app.services.model_router import (
     RoutingContext,
     RoutingPlan,
@@ -94,15 +93,10 @@ class _CallContext:
 _ROUTING: ContextVar[_CallContext | None] = ContextVar("llm_routing", default=None)
 
 
-class _LocalTierUnavailable(Exception):
-    """The optional local tier is not running; a routine skip, not a provider fault."""
-
-
 class LLMRouter:
     """Intelligent router dispatching prompts to the optimal free-tier LLM provider."""
 
     def __init__(self) -> None:
-        self.ollama = OllamaClient()
         self.gemini = GeminiClient()
         self.groq = GroqClient()
         # Free-tier providers rate limit per key, so concurrent sessions must not
@@ -195,7 +189,7 @@ class LLMRouter:
             call_fraction=calls / max(1, self._call_budget(state)),
             context_fraction=context_chars
             / max(1, self._context_budget(state)),
-            local_enabled=settings.LLM_LOCAL_TIER_ENABLED,
+            fast_enabled=settings.LLM_FAST_TIER_ENABLED,
             degraded=self._degraded_tiers(),
             budget_pressure=settings.LLM_BUDGET_PRESSURE_THRESHOLD,
             complexity_chars=settings.LLM_COMPLEXITY_CHAR_HINT,
@@ -425,11 +419,8 @@ class LLMRouter:
         temperature: float,
     ) -> str:
         """Call one tier. Providers are unaware of the ladder; this is the seam."""
-        if tier is Tier.LOCAL:
-            if not await self.ollama.is_available():
-                raise _LocalTierUnavailable(settings.OLLAMA_BASE_URL)
-            logger.info(f"Calling local tier ({settings.OLLAMA_MODEL})")
-            return await self.ollama.generate(prompt, system=system_instruction)
+        if tier is Tier.FAST:
+            return await self._call_tier_1(prompt, system_instruction, temperature)
 
         if tier is Tier.BULK:
             return await self._call_tier_2(prompt, system_instruction, temperature)
@@ -438,6 +429,22 @@ class LLMRouter:
             # Documented substitute for the deep tier when Groq is unconfigured.
             return await self._call_tier_2(prompt, system_instruction, temperature)
         return await self._call_tier_3(prompt, system_instruction, temperature)
+
+    async def _call_tier_1(
+        self, prompt: str, system_instruction: str | None, temperature: float
+    ) -> str:
+        """Call the small Groq model; its own rate limits, separate from the deep model."""
+        if not settings.GROQ_API_KEY:
+            raise ExternalAPIError(
+                "Groq", "GROQ_API_KEY is not configured; the fast tier is unavailable."
+            )
+        logger.info(f"Calling fast tier (Groq, {settings.GROQ_FAST_MODEL})")
+        return await self.groq.generate(
+            prompt,
+            model=settings.GROQ_FAST_MODEL,
+            temperature=temperature,
+            system_prompt=system_instruction,
+        )
 
     async def _call_tier_2(
         self, prompt: str, system_instruction: str | None, temperature: float

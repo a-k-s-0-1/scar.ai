@@ -276,6 +276,38 @@ class TabularPolicy:
             dataset_hash=dataset_hash,
         )
 
+    # ─── incremental training ────────────────────────────────────────────────
+    def absorb(self, records: list[TransitionRecord]) -> TabularPolicy:
+        """Fold new transitions into this policy's tables, in place.
+
+        Exactly the update :meth:`train` performs, starting from the existing counts
+        instead of an empty table. That makes a finished run's transitions worth the
+        same as they would be in a full retrain, without loading the whole history.
+        """
+        for record in records:
+            state = record.state()
+            if state is None or not record.action:
+                continue
+            key = state.state_key()
+            action = record.action.upper()
+            reward = float(record.reward)
+
+            cell_counts = self.action_counts.setdefault(key, {})
+            cell_sums = self.action_value_sums.setdefault(key, {})
+            cell_counts[action] = cell_counts.get(action, 0) + 1
+            cell_sums[action] = cell_sums.get(action, 0.0) + reward
+            self.global_counts[action] = self.global_counts.get(action, 0) + 1
+            self.global_value_sums[action] = (
+                self.global_value_sums.get(action, 0.0) + reward
+            )
+            self.samples += 1
+
+        session_ids = {
+            record.session_id for record in records if record.session_id
+        }
+        self.sessions = sorted(set(self.sessions) | session_ids)
+        return self
+
     # ─── inference ───────────────────────────────────────────────────────────
     def global_mean(self, action: str) -> float:
         count = self.global_counts.get(action, 0)
@@ -455,8 +487,9 @@ class TabularPolicy:
             },
             "notes": (
                 "Tabular Monte-Carlo action values over discretised research states, "
-                "shrunk toward the global per-action mean. No neural network, no "
-                "gradients, no online updates; JEV remains the production policy."
+                "shrunk toward the global per-action mean, updated incrementally at "
+                "the end of every run. No neural network, no gradients; JEV remains "
+                "the fallback whenever the learned model has too little support."
             ),
         }
 

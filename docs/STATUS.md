@@ -8,6 +8,9 @@ implemented, what was measured, and what remains. Planning artifacts in
 
 - **V1 is complete.** All five planned phases are implemented and covered by tests.
 - **V2 is complete.** All six workstreams (2.1–2.6) are shipped.
+- **Accounts, credits and payments are shipped.** Sign up and sign in, the
+  one-time starter pack and the ₹11–₹80 packs all work end
+  to end; see [MONETIZATION.md](MONETIZATION.md).
 - **No planned phase is outstanding.** What remains is polish and production
   hardening, listed under [Remaining work](#remaining-work).
 
@@ -39,19 +42,30 @@ synthesis retry.
 Frontend resilience also landed: active-run resume after reload, reconnecting socket
 with `after_seq` gap fill, and a visible Live/Reconnecting state.
 
+## Accounts, credits and payments (shipped 2026-12-03)
+
+| Piece | Where | Status |
+|---|---|---|
+| Email/password accounts and bearer sessions | `services/auth/`, `routes/auth.py` | Complete |
+| Per-depth credit ledger and one-time starter pack | `services/billing/credits.py` | Complete |
+| Pack catalogue priced from env unit prices | `services/billing/packages.py` | Complete |
+| Razorpay orders, signature verification, webhook, `dev` simulator | `integrations/payments/` | Complete |
+| Additive migration `004_accounts_and_billing` | `migrations/versions/004_*.py` | Complete |
+| Console signup, login, pricing and account menu | `frontend/app/{login,signup,pricing}`, `components/{auth,billing}` | Complete |
+
 ## Verified gates
 
-Re-measured on 2026-12-02:
+Re-measured on 2026-12-03:
 
 | Check | Result |
 |---|---|
-| `pytest -q` (from `backend/` or the repo root) | 336 passed |
+| `pytest -q` (from `backend/` or the repo root) | 363 passed |
 | `ruff check app tests` | clean, pinned by `backend/pyproject.toml` |
-| `mypy app` | clean (83 files) |
-| `npm test` | 16 passed |
+| `mypy app` | clean (107 files) |
+| `npm test` | 30 passed |
 | `tsc --noEmit`, `eslint .` | clean |
-| `next build` | compiles, 6/6 static pages |
-| `alembic upgrade head` + `alembic check` | migration 003 matches the models |
+| `next build` | compiles; `/`, `/app`, `/login`, `/pricing`, `/signup` prerendered |
+| `alembic upgrade head` + `alembic check` | migration 004 matches the models |
 | CI | backend lint/types/migrations/pytest (coverage floor 85) and frontend lint/test/build |
 
 ## Remaining work
@@ -77,8 +91,10 @@ No planned phase is left. These are the known gaps, roughly in priority order.
 
 ### Production hardening
 
-- Authentication is a single static API key; there are no user accounts or per-user
-  data isolation.
+- Accounts and sessions exist (bearer tokens, per-account credit isolation), but
+  the operator's static API key still sees every session. The Razorpay gateway is
+  covered by a fake and the `dev` simulator; no live-key checkout has been run from
+  this repository.
 - Rate limits and budgets are in-process, so they reset on restart and do not span
   replicas.
 - No automated deploy job; CI builds and tests but does not publish.
@@ -91,3 +107,15 @@ No planned phase is left. These are the known gaps, roughly in priority order.
 - Deep runs may spend up to 30 minutes and 500 model calls by design.
 - Provider capacity errors (Gemini 503, Groq 429) are handled by the router and are
   visible in `llm_routing` telemetry rather than hidden.
+
+## Self-learning and memory isolation
+
+- Long-term memory is now per account: list, recall, conflicts, stats, forget and
+  promote all operate on the caller's own rows. Legacy ownerless rows stay
+  service-only.
+- Every completed research incrementally trains a per-user policy and the shared
+  global policy (idempotent via `rl_training_events`). `RL_DECISION_MODE=hybrid`
+  lets a supported learned action choose the next step; JEV keeps all safety rules.
+- The evaluation dashboard shows both models and a manual global retrain.
+- Not verified here: whether a learned policy actually beats JEV in live research.
+  That needs real runs; the tests prove correctness, isolation and fallbacks only.

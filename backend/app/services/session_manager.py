@@ -29,7 +29,13 @@ class SessionManager:
         max_research_time_minutes: int = 5,
         min_sources_required: int = 10,
         output_format: str = "report",
+        user_id: str | None = None,
     ) -> ResearchSession:
+        """Create the session row, owned by ``user_id`` when one is given.
+
+        The owner is the legacy ``users`` row, so the service identity (which
+        has none) still creates sessions exactly as it did before.
+        """
         repo = SessionRepository(db)
         session = await repo.create(
             question=question,
@@ -40,6 +46,7 @@ class SessionManager:
             max_research_time_minutes=max_research_time_minutes,
             min_sources_required=min_sources_required,
             output_format=output_format,
+            user_id=user_id,
         )
         logger.info(f"Initialized new research session {session.id} for: '{question}'")
         return session

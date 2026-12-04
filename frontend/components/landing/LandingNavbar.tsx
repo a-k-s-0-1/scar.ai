@@ -43,6 +43,7 @@ export function LandingNavbar() {
     { label: "Pipeline", href: "#pipeline" },
     { label: "Why SCAR", href: "#comparison" },
     { label: "Architecture", href: "#architecture" },
+    { label: "Pricing", href: "/pricing" },
     { label: "Self-Hosting", href: "#self-hosting" },
     { label: "FAQ", href: "#faq" },
   ];
@@ -202,6 +203,19 @@ export function LandingNavbar() {
           </div>
 
           <Link
+            href="/login"
+            className="landing-nav-desktop"
+            style={{
+              fontSize: "0.85rem",
+              fontWeight: 600,
+              color: "var(--text-secondary)",
+              textDecoration: "none",
+            }}
+          >
+            Sign in
+          </Link>
+
+          <Link
             href="/app"
             className="btn-primary"
             style={{
@@ -343,7 +357,35 @@ export function LandingNavbar() {
               <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>v1.0.0</span>
             </div>
 
-            <div style={{ paddingTop: 8, borderTop: "1px solid var(--border)" }}>
+            <div
+              style={{
+                paddingTop: 12,
+                borderTop: "1px solid var(--border)",
+                display: "flex",
+                flexDirection: "column",
+                gap: 10,
+              }}
+            >
+              <Link
+                href="/login"
+                onClick={() => setMobileMenuOpen(false)}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  padding: "11px",
+                  width: "100%",
+                  borderRadius: 10,
+                  border: "1px solid var(--border)",
+                  background: "var(--bg-subtle)",
+                  color: "var(--text-primary)",
+                  textDecoration: "none",
+                  fontWeight: 600,
+                  fontSize: "0.9rem",
+                }}
+              >
+                Sign in
+              </Link>
               <Link
                 href="/app"
                 onClick={() => setMobileMenuOpen(false)}

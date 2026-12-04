@@ -188,7 +188,7 @@ JEVxIKF/
 ### 4.3 API layer
 
 **Auth & shared deps (`api/dependencies.py`, `api/errors.py`, `api/rate_limit.py`, `api/middleware.py`)**
-- Every `/api/*` route requires `X-API-Key` (dev default tolerated). WebSocket uses `?api_key=` query param and is rejected pre-accept (`WS_1008_POLICY_VIOLATION`) on mismatch.
+- `/api/*` accepts `X-API-Key` (the operator/service identity) or `Authorization: Bearer <token>` (an account); the auth and billing routes are documented in §17. WebSocket uses `?api_key=` or `?token=` and is rejected pre-accept (`WS_1008_POLICY_VIOLATION`) on mismatch.
 - Standard error envelope `{"error": {"message", ...}}` — frontend `apiFetch` surfaces `error.message`.
 - `RequestContextMiddleware` adds correlation IDs, timing, access logs.
 
@@ -212,6 +212,10 @@ JEVxIKF/
 - `GET /api/research/{session_id}/contradictions` → `ContradictionItem[]` with both claim texts + severity + resolved + note.
 
 `api/routes/reports.py`: `GET /api/research/{session_id}/report` — returns stored `report_data` if present, else generates on demand and persists.
+
+`api/routes/auth.py` (prefix `/api/auth`): `POST /signup` (201, grants the starter pack), `POST /login`, `POST /logout` (204), `GET /me` — the account and its three balances. These are the only routes reachable without a credential, and are rate limited per client IP.
+
+`api/routes/billing.py` (prefix `/api/billing`): `GET /packages`, `GET /status`, `POST /checkout`, `POST /verify`, `POST /webhook` (Razorpay signature over the raw body), `POST /purchases/{id}/dev-pay` (404 unless the `dev` provider is active), `GET /purchases`.
 
 **Schemas (`api/schemas/`)**
 - `research.py`: `ResearchQuestionInput` (question 10–2000 chars, depth `shallow|standard|deep` default `standard`, domain, geographic_scope `global`, time_range, max_time 1–30 default 12 (lifted to the depth profile's floor: 6/14/30), min_sources 3–50 default 10, output_format `report|bullet_points|briefing`), `ResearchSessionResponse`, `StopSessionResponse`, `SessionEventItem/Response`.
@@ -302,7 +306,7 @@ Single-page app with 4 views (`home|research|settings|about`, `VIEW_TITLES`), `S
 
 ## 6. Data Model (actual `database/models.py`)
 
-10 tables, string UUID PKs, timezone-aware timestamps, cascade deletes from `research_sessions`, `JSON` (JSONB on Postgres) for snapshots/reports:
+25 tables, string UUID PKs, timezone-aware timestamps, cascade deletes from `research_sessions`, `JSON` (JSONB on Postgres) for snapshots/reports:
 
 - `users(id, api_key UNIQUE, created_at)` → `sessions`.
 - `research_sessions(id, user_id→users SET NULL, question, depth, domain, geographic_scope default global, time_range, max_research_time_minutes default 5, min_sources_required default 10, output_format default report, status default initializing, current_iteration, started_at, completed_at, error_message, report_data JSON, created_at, updated_at)`.
@@ -315,6 +319,15 @@ Single-page app with 4 views (`home|research|settings|about`, `VIEW_TITLES`), `S
 - `research_actions(id, session_id CASCADE, iteration_number, action_type, query NULL, result_summary NULL, sources_found, new_claims_extracted, information_gain NULL, duration_seconds NULL, created_at)`.
 - `decisions(id, session_id CASCADE, iteration_number, knowledge_state_snapshot JSON NULL, available_actions JSON NULL, selected_action NULL, action_reasoning NULL, reward_signal NULL, created_at)`.
 - `contradictions(id, session_id CASCADE, claim_1_id→claims CASCADE, claim_2_id→claims CASCADE, severity default medium, resolved default false, resolution_note NULL, created_at)`.
+
+Accounts and monetization tables (migration `004_accounts_and_billing`, all additive):
+
+- `accounts(id, user_id UNIQUE→users CASCADE, email UNIQUE, password_hash, display_name, is_active, created_at, updated_at)` — the signed-up identity behind one `users` principal.
+- `auth_sessions(id, account_id→accounts CASCADE, token_hash UNIQUE, expires_at, created_at, last_used_at)` — only the SHA-256 of a login token is stored.
+- `credit_balances(account_id PK→accounts CASCADE, basic, standard, deep, updated_at)` — one row per account.
+- `credit_transactions(id, account_id→accounts CASCADE, kind, basic, standard, deep, reason, purchase_id UNIQUE NULL, created_at)` — the ledger every grant and spend is written to.
+- `packages(code PK, name, kind, price_paise, currency, basic, standard, deep, value_paise, saving_paise, saving_percent, active)` — the catalogue, re-priced from the env unit prices at startup.
+- `purchases(id, account_id→accounts CASCADE, package_code→packages RESTRICT, provider, provider_order_id, provider_payment_id NULL, amount_paise, currency, status, credits_basic, credits_standard, credits_deep, created_at, paid_at)` — fulfilment is one conditional update from `created` to `paid`.
 
 ---
 
@@ -409,6 +422,7 @@ cp .env.example .env            # backend (root)
 # NEXT_PUBLIC_WS_URL=ws://localhost:8000
 # NEXT_PUBLIC_API_KEY=<same as API_KEY>
 ```
+Accounts, credits and payments add: `PAYMENT_PROVIDER` (`disabled`/`dev`/`razorpay`, default `dev`; `dev` requires `ENVIRONMENT=development`), `RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET`/`RAZORPAY_WEBHOOK_SECRET`, `PAYMENT_CURRENCY`, `CREDIT_UNIT_PRICE_PAISE_{BASIC,STANDARD,DEEP}`, `STARTER_PACK_{BASIC,STANDARD,DEEP}`, `AUTH_SESSION_TTL_DAYS`, `AUTH_PASSWORD_MIN_LENGTH`, All are documented in `backend/.env.example` and [MONETIZATION.md](MONETIZATION.md).
 Required for live search/LLM: `TAVILY_API_KEY` (https://app.tavily.com), `GEMINI_API_KEY` (https://aistudio.google.com), `GROQ_API_KEY` (https://console.groq.com); optional `OLLAMA_*` (https://ollama.ai). Without keys the loop still runs but search returns `[]` and LLM calls raise a clear “neither key configured” error (caught per-stage with warnings; report falls back to rule-based summary).
 
 ### 12.2 Local run (SQLite, no Docker)
@@ -540,4 +554,73 @@ Config flags: `RL_TRAJECTORY_ENABLED`, `RL_SHADOW_ENABLED`, `RL_POLICY_MIN_SAMPL
 
 ---
 
+## 17. Accounts, Credits and Payments (shipped 2026-12-03)
+
+Full brief, prices and operations: [MONETIZATION.md](MONETIZATION.md). This
+section maps the code.
+
+### 17.1 Backend modules
+
+| Module | Responsibility |
+|---|---|
+| `services/auth/passwords.py` | PBKDF2-SHA256 hashing (600 000 iterations, per-password salt) |
+| `services/auth/service.py` | Signup, login, logout, `resolve_token`, session expiry |
+| `services/billing/packages.py` | The five-pack catalogue, valued from the env unit prices; `ensure_package_catalog` seeds it at startup |
+| `services/billing/credits.py` | Starter pack (once), spends, grants, `CreditBalances` snapshots |
+| `services/billing/purchases.py` | Create a purchase, fulfil it exactly once, verify signatures, the webhook |
+| `integrations/payments/base.py` | `PaymentGateway` protocol: `create_order`, `fetch_order`, `verify_signature` |
+| `integrations/payments/dev.py` | Local simulator, honoured only when `ENVIRONMENT=development` |
+| `integrations/payments/razorpay.py` | Orders API, HMAC-SHA256 of `order_id|payment_id`, webhook HMAC over the raw body |
+| `integrations/payments/factory.py` | Chooses the gateway from `PAYMENT_PROVIDER` |
+
+### 17.2 Identity and spending rules
+
+- `api/dependencies.py`: `AuthContext(account, token)` is built from `X-API-Key`
+  (service identity: no account, spends no credit, cannot start runs) or
+  `Authorization: Bearer` (the account that is charged).
+  `CurrentUser`, `AccountUser` and `load_authorized_session` are the route aliases;
+  `owns_session` keeps a session private to its account.
+- Every route keeps its existing rate-limit key, now `auth.identifier`.
+- `POST /api/research/start` spends one credit from the depth's bucket before
+  launching; `InsufficientCredits` (no credit) is a 402 with that code in the envelope.
+- The WebSocket accepts `?token=` as well as `?api_key=`.
+
+### 17.3 Frontend modules
+
+| File | Responsibility |
+|---|---|
+| `lib/api.ts` | Bearer header, `ApiError`/`isApiError`, the auth and billing calls |
+| `lib/authToken.ts` | `readToken`/`writeToken`/`clearToken` over localStorage |
+| `lib/auth.tsx` | `AuthProvider`/`useAuth`: restore, login, signup, logout |
+| `lib/pricing.ts` | Bucket mapping, balances, `formatPaise`, `creditsLabel` |
+| `lib/razorpay.ts` | Checkout options and the one-time script loader |
+| `lib/redirect.ts` | `safeNextPath` / `loginHrefFor` against open redirects |
+| `components/auth/*` | `AuthGate`, `AuthShell`, shared `AuthForm` |
+| `components/billing/*` | `AccountMenu` |
+| `app/{login,signup,pricing}` | The three public pages |
+
+### 17.4 Invariants
+
+- Money is paise; display divides only in `lib/pricing.ts`.
+- A purchase and a starter pack each grant exactly once:
+  fulfilment is one conditional update and a unique purchase id in the ledger.
+- The Razorpay key secret and webhook secret stay on the server; the browser
+  receives only the public key id with the order.
+- Every new setting is validated where it is read: an unknown provider, `dev`
+  outside development, or Razorpay without keys stops startup.
+
+---
+
 *End of documentation — covers all current backend services, integrations, routes, schemas, DB models, frontend app/components/lib, research loop, API/WS contracts, config, depth/JEV policies, setup, testing, security, operations, and the V2 offline-learning layer as implemented in code.*
+
+### 18. Self-learning and per-user memory
+
+| Area | Contract |
+|---|---|
+| Ownership | `memory_items.user_id`; a transition is owned by its session. NULL = service-only legacy row |
+| Memory service | `LongTermMemory(user_id=..., all_owners=False)` scopes every read/write; `all_owners=True` is the service-only cross-owner view |
+| Memory routes | `/api/memory/*` use the bearer account's `user_id`; a foreign item/session answers 404 |
+| Policies | `rl_policies.scope` + `owner_user_id`; one active row per scope/owner |
+| Online training | `PolicyService.learn_from_session(session_id, user_id=...)`; marker in `rl_training_events` |
+| Decision mode | `RL_DECISION_MODE=shadow|hybrid`, `RL_POLICY_SUPPORT_THRESHOLD`, `RL_POLICY_HISTORY` |
+| API | `GET /api/evaluation/learning`; `GET /api/evaluation/policies` = own + global |

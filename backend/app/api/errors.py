@@ -19,11 +19,16 @@ class AppException(Exception):
         status_code: int = 400,
         details: dict[str, Any] | None = None,
         headers: dict[str, str] | None = None,
+        code: str | None = None,
     ) -> None:
         super().__init__(message)
         self.message = message
         self.status_code = status_code
         self.details = details or {}
+        # Public error code. Defaults to the class name, but a client that
+        # branches on the code (InsufficientCredits) must not be
+        # tied to whether the exception class is ever renamed.
+        self.code = code
         # Response headers that must travel with the error (e.g. Retry-After).
         self.headers = headers or {}
 
@@ -142,6 +147,146 @@ class EvaluationOptionsError(AppException):
         )
 
 
+class AuthenticationRequiredError(AppException):
+    """Raised when a request carries no usable credential at all."""
+
+    def __init__(self, message: str = "Sign in to use the research console.") -> None:
+        super().__init__(
+            message=message,
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+class InvalidCredentialsError(AppException):
+    """Raised for a wrong password and an unknown email alike.
+
+    Deliberately one generic error: a distinct "no such account" response would
+    turn the login form into an account-existence oracle.
+    """
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="Email or password is incorrect.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+class EmailAlreadyRegisteredError(AppException):
+    """Raised when signup reuses an address that already has an account."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="An account with this email already exists.",
+            status_code=status.HTTP_409_CONFLICT,
+        )
+
+
+class WeakPasswordError(AppException):
+    """Raised when a signup password is shorter than the configured minimum."""
+
+    def __init__(self, minimum: int) -> None:
+        super().__init__(
+            message=f"Password must be at least {minimum} characters long.",
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            details={"min_length": minimum},
+        )
+
+
+class AccountNotFoundError(AppException):
+    """Raised when a token resolves to an account that no longer exists."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            message="This account no longer exists.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+
+class PurchaseNotFoundError(AppException):
+    """Raised when a purchase id is unknown or belongs to another account."""
+
+    def __init__(self, purchase_id: str) -> None:
+        super().__init__(
+            message=f"Purchase '{purchase_id}' not found.",
+            status_code=status.HTTP_404_NOT_FOUND,
+            details={"purchase_id": purchase_id},
+        )
+
+
+class PurchaseUnavailableError(AppException):
+    """Raised when a package cannot be bought right now."""
+
+    def __init__(self, reason: str, details: dict[str, Any] | None = None) -> None:
+        super().__init__(
+            message=f"This pack cannot be purchased: {reason}.",
+            status_code=status.HTTP_404_NOT_FOUND,
+            details={"reason": reason, **(details or {})},
+        )
+
+
+class PurchaseStateError(AppException):
+    """Raised when a purchase is not in a state that allows the action."""
+
+    def __init__(self, purchase_id: str, status_value: str) -> None:
+        super().__init__(
+            message=(
+                f"Purchase '{purchase_id}' is '{status_value}' and cannot be "
+                "verified again."
+            ),
+            status_code=status.HTTP_409_CONFLICT,
+            details={"purchase_id": purchase_id, "status": status_value},
+        )
+
+
+class PaymentVerificationError(AppException):
+    """Raised when a payment signature or amount does not verify."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(
+            message=f"Payment could not be verified: {reason}.",
+            status_code=status.HTTP_400_BAD_REQUEST,
+            details={"reason": reason},
+        )
+
+
+class PaymentConfigurationError(AppException):
+    """Raised when the requested payment path is not configured here."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(
+            message=f"Buying credits is unavailable: {reason}.",
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            details={"reason": reason},
+        )
+
+
+class InsufficientCreditsError(AppException):
+    """Raised when a depth has no credit left to spend."""
+
+    def __init__(
+        self,
+        depth: str,
+        catalogue: list[dict[str, Any]],
+        unit_prices: dict[str, int],
+    ) -> None:
+        super().__init__(
+            message=(
+                f"No {depth} credit left. Buy a pack to keep researching at "
+                "this depth."
+            ),
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            code="InsufficientCredits",
+            details={
+                "depth": depth,
+                "packages": catalogue,
+                "unit_prices": unit_prices,
+            },
+        )
+
+
 class ExternalAPIError(AppException):
     def __init__(self, service: str, error: str) -> None:
         super().__init__(
@@ -162,7 +307,7 @@ def register_exception_handlers(app: FastAPI) -> None:
             status_code=exc.status_code,
             content={
                 "error": {
-                    "code": exc.__class__.__name__,
+                    "code": exc.code or exc.__class__.__name__,
                     "message": exc.message,
                     "details": exc.details,
                     "path": str(request.url.path),

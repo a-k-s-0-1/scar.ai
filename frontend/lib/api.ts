@@ -13,6 +13,7 @@ import type {
   DatasetStats,
   DatasetResponse,
   OfflinePolicy,
+  LearningStatus,
   DatasetBuildResponse,
   PoliciesResponse,
   EvaluationReport,
@@ -23,24 +24,64 @@ import type {
   MemoryConflictsResponse,
   MemorySessionResponse,
   MemoryPromoteResponse,
+  Account,
+  AuthSession,
+  LoginRequest,
+  SignupRequest,
+  PackagesResponse,
+  CheckoutStatus,
+  CheckoutResponse,
+  PurchaseResult,
+  PurchaseRecord,
+  VerifyPaymentRequest,
 } from "./types";
+import { clearToken, readToken } from "./authToken";
 
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-// Configurable per environment; the development default matches the backend's
-// own default key so a fresh clone works without setup.
-const API_KEY =
-  process.env.NEXT_PUBLIC_API_KEY || "dev_api_key_jev_ikf_2026";
+
+/**
+ * The API's error envelope, surfaced as an Error the UI can branch on.
+ *
+ * The code matters as much as the message: the console decides between the
+ * pricing prompt and a plain failure by reading `code`, and the
+ * message alone cannot carry that decision.
+ */
+export class ApiError extends Error {
+  status: number;
+  code: string;
+  details: Record<string, unknown>;
+
+  constructor(
+    message: string,
+    status: number,
+    code: string,
+    details: Record<string, unknown> = {}
+  ) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+    this.details = details;
+  }
+}
+
+export function isApiError(error: unknown): error is ApiError {
+  return error instanceof ApiError;
+}
 
 async function apiFetch<T>(
   path: string,
   options?: RequestInit
 ): Promise<T> {
+  // The browser only ever sends its own bearer token: the service key is not
+  // shipped to clients, so an unauthenticated request is simply refused.
+  const token = readToken();
   const res = await fetch(`${API_URL}${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
-      "X-API-Key": API_KEY,
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
       ...(options?.headers || {}),
     },
   });
@@ -48,17 +89,32 @@ async function apiFetch<T>(
   if (!res.ok) {
     const raw = await res.text();
     let message = raw || `HTTP ${res.status}`;
-    // Prefer the API's standard error envelope ({"error": {"message": ...}}) so
-    // users see the human-readable reason instead of a raw JSON blob.
+    let code = `HTTP${res.status}`;
+    let details: Record<string, unknown> = {};
+    // Prefer the API's standard error envelope ({"error": {...}}) so users see
+    // the human-readable reason and the UI can branch on the public code.
     try {
-      const parsed = JSON.parse(raw) as { error?: { message?: string } };
+      const parsed = JSON.parse(raw) as {
+        error?: {
+          message?: string;
+          code?: string;
+          details?: Record<string, unknown>;
+        };
+      };
       if (parsed?.error?.message) {
         message = parsed.error.message;
       }
+      if (parsed?.error?.code) {
+        code = parsed.error.code;
+      }
+      details = parsed?.error?.details || {};
     } catch {
       // Non-JSON body (proxy error page, plain text): keep the raw text.
     }
-    throw new Error(message);
+    // A 401 means the stored token no longer resolves: drop it here so the
+    // guard sends the user to the login page instead of retrying forever.
+    if (res.status === 401) clearToken();
+    throw new ApiError(message, res.status, code, details);
   }
 
   // Handle 204 No Content
@@ -248,6 +304,10 @@ export async function listPolicies(): Promise<PoliciesResponse> {
   return apiFetch<PoliciesResponse>(`/api/evaluation/policies`);
 }
 
+export async function getLearningStatus(): Promise<LearningStatus> {
+  return apiFetch<LearningStatus>(`/api/evaluation/learning`);
+}
+
 export async function trainPolicy(
   opts: {
     includeIncomplete?: boolean;
@@ -356,9 +416,77 @@ export async function forgetMemoryItem(itemId: string): Promise<void> {
 export function createResearchSocket(sessionId: string): WebSocket {
   const wsBase =
     process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000";
-  // Sockets cannot send headers, so the API key travels as a query parameter;
-  // the server refuses the connection before accepting it when the key is wrong.
-  return new WebSocket(
-    `${wsBase}/api/research/ws/${sessionId}?api_key=${encodeURIComponent(API_KEY)}`
+  // Sockets cannot send headers, so the bearer token travels as a query
+  // parameter; the server refuses the connection before accepting it when the
+  // token does not resolve, or when the session belongs to someone else.
+  const token = readToken();
+  const query = token ? `?token=${encodeURIComponent(token)}` : "";
+  return new WebSocket(`${wsBase}/api/research/ws/${sessionId}${query}`);
+}
+
+// ─── Accounts ────────────────────────────────────────────────────────────────
+
+export async function signup(body: SignupRequest): Promise<AuthSession> {
+  return apiFetch<AuthSession>("/api/auth/signup", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function login(body: LoginRequest): Promise<AuthSession> {
+  return apiFetch<AuthSession>("/api/auth/login", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function logout(): Promise<void> {
+  return apiFetch<void>("/api/auth/logout", { method: "POST" });
+}
+
+export async function getMe(): Promise<Account> {
+  return apiFetch<Account>("/api/auth/me");
+}
+
+// ─── Billing ────────────────────────────────────────────────────────────────
+
+export async function listPackages(): Promise<PackagesResponse> {
+  return apiFetch<PackagesResponse>("/api/billing/packages");
+}
+
+export async function getCheckoutStatus(): Promise<CheckoutStatus> {
+  return apiFetch<CheckoutStatus>("/api/billing/status");
+}
+
+export async function startCheckout(
+  packageCode: string
+): Promise<CheckoutResponse> {
+  return apiFetch<CheckoutResponse>("/api/billing/checkout", {
+    method: "POST",
+    body: JSON.stringify({ package_code: packageCode }),
+  });
+}
+
+export async function verifyPayment(
+  body: VerifyPaymentRequest
+): Promise<PurchaseResult> {
+  return apiFetch<PurchaseResult>("/api/billing/verify", {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+export async function devPay(purchaseId: string): Promise<PurchaseResult> {
+  return apiFetch<PurchaseResult>(
+    `/api/billing/purchases/${purchaseId}/dev-pay`,
+    { method: "POST" }
   );
 }
+
+export async function listPurchases(): Promise<PurchaseRecord[]> {
+  const res = await apiFetch<{ total: number; purchases: PurchaseRecord[] }>(
+    "/api/billing/purchases"
+  );
+  return res.purchases || [];
+}
+

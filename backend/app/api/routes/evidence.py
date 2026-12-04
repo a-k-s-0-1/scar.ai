@@ -2,19 +2,18 @@
 
 from fastapi import APIRouter
 
-from app.api.dependencies import ApiKeyAuth, DbSession
-from app.api.errors import SessionNotFoundError
+from app.api.dependencies import (
+    CurrentUser,
+    DbSession,
+    load_authorized_session,
+)
 from app.api.schemas.claim import (
     ClaimModel,
     ClaimSourceLink,
     ContradictionItem,
     EvidenceResponse,
 )
-from app.database.repository import (
-    ClaimRepository,
-    ContradictionRepository,
-    SessionRepository,
-)
+from app.database.repository import ClaimRepository, ContradictionRepository
 
 router = APIRouter(prefix="/api/research", tags=["Evidence & Contradictions"])
 
@@ -27,13 +26,10 @@ router = APIRouter(prefix="/api/research", tags=["Evidence & Contradictions"])
 async def get_evidence_table(
     session_id: str,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
 ) -> EvidenceResponse:
     """Retrieve all claims with linked source references and confidence levels."""
-    session_repo = SessionRepository(db)
-    session = await session_repo.get_by_id(session_id)
-    if not session:
-        raise SessionNotFoundError(session_id)
+    await load_authorized_session(db, session_id, auth)
 
     claim_repo = ClaimRepository(db)
     claims = await claim_repo.get_by_session(session_id)
@@ -84,13 +80,10 @@ async def get_evidence_table(
 async def get_contradictions(
     session_id: str,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
 ) -> list[ContradictionItem]:
     """Retrieve list of identified contradictions and their severity."""
-    session_repo = SessionRepository(db)
-    session = await session_repo.get_by_id(session_id)
-    if not session:
-        raise SessionNotFoundError(session_id)
+    await load_authorized_session(db, session_id, auth)
 
     contra_repo = ContradictionRepository(db)
     items = await contra_repo.get_by_session(session_id)

@@ -5,8 +5,9 @@ atomic claims, fuses them into a knowledge graph, detects contradictions, decide
 whether another iteration is worth the money, and writes an evidence-backed report.
 The whole investigation streams to the UI live and stays replayable afterwards.
 
-**Status:** V1 and V2 are complete — see [docs/STATUS.md](docs/STATUS.md) for the
-per-phase record and the remaining polish list.
+**Status:** V1, V2 and the accounts/credits layer are complete — see
+[docs/STATUS.md](docs/STATUS.md) for the per-phase record and the remaining
+polish list.
 
 ## How it works
 
@@ -27,9 +28,13 @@ Search ──► Extract claims ──► Fuse (IKF) ──► Detect contradict
 - **IKF 2.0** (`services/ikf/`) resolves entities, separates temporal versions from
   real conflicts, scores evidence strength and records provenance.
 - **Long-term memory** (`services/memory/`) carries claims, sources and strategies
-  across sessions.
-- **Offline RL** (`services/rl/`) records every transition and learns a shadow policy;
-  JEV still makes every live decision.
+  across sessions, **scoped to the account that produced them**: one user's memory is
+  never listed, recalled or overwritten by another's.
+- **Self-learning RL** (`services/rl/`) records every transition and folds each
+  finished run into two models: a per-user policy (that owner's transitions only) and
+  a shared global policy (every user's transitions). With
+  `RL_DECISION_MODE=hybrid`, a model with enough support may choose the next research
+  action; JEV keeps every timeout, budget, plateau and contradiction rule.
 - **Adaptive router** (`services/model_router.py`) routes across Ollama → Gemini →
   Groq, with cooldowns, budgets and per-session telemetry.
 
@@ -81,11 +86,22 @@ NEXT_PUBLIC_WS_URL=ws://localhost:8000
 NEXT_PUBLIC_API_KEY=dev_api_key_jev_ikf_2026
 ```
 
+## Accounts, credits and payments
+
+The console needs an account. Signing up grants a one-time starter pack (3 basic,
+1 standard, 1 deep credits); packs are bought with Razorpay and never expire. A run
+at a depth with no credit waits for a pack; a credit is spent only when a run
+starts. `PAYMENT_PROVIDER=dev` (the default) simulates checkout locally; set it to
+`razorpay` with your keys to take real payments.
+
+See [docs/MONETIZATION.md](docs/MONETIZATION.md) for the rules, prices, schema and
+Razorpay setup.
+
 ## Tests and gates
 
 ```bash
 # Backend, from backend/
-../.venv/Scripts/python.exe -m pytest -q      # 336 tests
+../.venv/Scripts/python.exe -m pytest -q      # 363 tests
 ../.venv/Scripts/python.exe -m ruff check app tests
 ../.venv/Scripts/python.exe -m mypy app
 
@@ -95,7 +111,7 @@ pytest -q
 # Frontend, from frontend/
 npx tsc --noEmit
 npm run lint
-npm test                                       # 16 tests
+npm test                                       # 30 tests
 npm run build
 ```
 
@@ -126,6 +142,7 @@ docs/                documentation (start at docs/README.md)
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Free deployment walkthrough |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System architecture |
 | [docs/REFERENCE.md](docs/REFERENCE.md) | Code-level reference of the delivered system |
+| [docs/MONETIZATION.md](docs/MONETIZATION.md) | Accounts, credits and Razorpay |
 | [docs/DESIGN.md](docs/DESIGN.md) | Design system and colour tokens |
 | [docs/ENGINEERING-RULES.md](docs/ENGINEERING-RULES.md) | Engineering conventions |
 | [docs/product/PRD.md](docs/product/PRD.md) | Original product brief |

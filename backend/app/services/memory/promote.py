@@ -48,8 +48,9 @@ async def promote_session(
 ) -> dict[str, Any]:
     """Re-derive the durable knowledge from a finished session's stored rows.
 
-    Returns counts per memory kind plus what the claim-version layer decided
-    (superseded / conflicting / needs verification), so promotion is observable.
+    The store passed in decides the owner, so promotion cannot deposit one account's
+    evidence into another's memory. Returns counts per memory kind plus what the
+    claim-version layer decided (superseded / conflicting / needs verification).
     """
     claims = await ClaimRepository(db).get_by_session(session_id)
     sources = await SourceRepository(db).get_by_session(session_id)

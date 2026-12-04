@@ -36,7 +36,12 @@ from app.services.knowledge_fusion import KnowledgeFusion
 from app.services.memory import LongTermMemory, claim_version_from_ikf
 from app.services.metrics import compute_coverage_estimate, compute_information_gain
 from app.services.report_generator import ReportGenerator
-from app.services.rl import TrajectoryRecorder, count_duplicate_claims
+from app.services.rl import (
+    PolicyService,
+    TrajectoryRecorder,
+    count_duplicate_claims,
+    executable_actions,
+)
 from app.services.search_agent import SearchAgent
 from app.services.search_memory import SearchMemory
 from app.utils.logger import logger
@@ -140,6 +145,7 @@ class ResearchOrchestrator:
             max_research_time_minutes=session.max_research_time_minutes,
             enabled=settings.RL_TRAJECTORY_ENABLED,
             shadow_enabled=settings.RL_SHADOW_ENABLED,
+            user_id=session.user_id,
         )
         executed_action = ActionType.SEARCH.value
         executed_action_parameters: dict[str, Any] = {
@@ -165,7 +171,25 @@ class ResearchOrchestrator:
         # search per run and a learned alias ("IBM" = "International Business
         # Machines") was relearned every time. Recalling here is what makes iteration
         # 1 of this run benefit from iteration 7 of an earlier one.
-        long_term_memory = LongTermMemory()
+        # Owned by the session's principal: an account sees only what its own runs
+        # taught the agent, never another account's knowledge.
+        long_term_memory = LongTermMemory(user_id=session.user_id)
+        # ─── self-learning — which model, if any, may advise this run ──────────
+        # The per-user policy first, then the shared global one for cold start.
+        # Loading is wrapped: a broken model must never cost a research session.
+        learned_policy: Any = None
+        learned_scope = "none"
+        if settings.RL_DECISION_MODE == "hybrid":
+            try:
+                async with async_session_maker() as db:
+                    learned_policy, learned_scope, _policy_id = await PolicyService(
+                        db
+                    ).select_for_user(session.user_id)
+            except Exception as exc:  # noqa: BLE001 — advisory only
+                logger.warning(
+                    f"Could not load a learned policy ({type(exc).__name__}: {exc}); "
+                    f"JEV will decide every action this run."
+                )
         memory_recall: list[dict[str, Any]] = []
         dead_ends_seeded = 0
         entity_alias_sets = 0
@@ -481,7 +505,54 @@ class ResearchOrchestrator:
                 )
                 previous_coverage = coverage
 
-                action, reasoning = decision_engine.select_action(state)
+                jev_action, jev_reasoning = decision_engine.select_action(state)
+                action, reasoning = jev_action, jev_reasoning
+                # ─── self-learning — a confident policy may choose instead ───────
+                # Only among executable actions, never over a STOP, and only when the
+                # chosen cell has the configured support. Timeout, budget, plateau
+                # and contradiction rules stay JEV's: those are safety rules, not
+                # preferences a reward can buy.
+                if (
+                    learned_policy is not None
+                    and jev_action != ActionType.STOP
+                ):
+                    try:
+                        prediction = learned_policy.predict(
+                            trajectory_recorder.state_before, executable_actions()
+                        )
+                        chosen_support = prediction.support.get(prediction.action, 0)
+                        if (
+                            not prediction.fallback
+                            and prediction.action != jev_action.value
+                            and chosen_support
+                            >= settings.RL_POLICY_SUPPORT_THRESHOLD
+                            and prediction.action
+                            in {value.value for value in ActionType}
+                        ):
+                            action = ActionType(prediction.action)
+                            reasoning = (
+                                f"Learned {learned_scope} policy chose "
+                                f"{action.value} ({prediction.explanation}); "
+                                f"JEV had suggested {jev_action.value}."
+                            )
+                            await ws_manager.broadcast(
+                                self.session_id,
+                                {
+                                    "type": "rl_decision",
+                                    "iteration": iteration,
+                                    "scope": learned_scope,
+                                    "policy": prediction.policy,
+                                    "action": action.value,
+                                    "jev_action": jev_action.value,
+                                    "support": chosen_support,
+                                    "expected_value": prediction.expected_value,
+                                },
+                            )
+                    except Exception as exc:  # noqa: BLE001 — never break the run
+                        logger.warning(
+                            f"Learned policy prediction failed "
+                            f"({type(exc).__name__}: {exc}); using JEV."
+                        )
 
                 # Measured, not assumed: the reward's evidence term is the mean
                 # credibility of the sources this session actually holds — the same
@@ -695,6 +766,29 @@ class ResearchOrchestrator:
         except Exception as exc:  # noqa: BLE001 — never fail a finished run on memory
             logger.warning(
                 f"Memory persistence failed ({type(exc).__name__}: {exc})."
+            )
+
+        # ─── self-learning — fold this run into the policies that will advise the
+        # next one. The per-user table learns only from this owner's transitions;
+        # the global table learns from every user's. Idempotent and never fatal.
+        try:
+            async with async_session_maker() as db:
+                outcome = await PolicyService(db).learn_from_session(
+                    self.session_id, user_id=session.user_id
+                )
+            if outcome.get("trained"):
+                await ws_manager.broadcast(
+                    self.session_id,
+                    {
+                        "type": "policy_trained",
+                        "session_id": self.session_id,
+                        "runs": outcome["trained"],
+                    },
+                )
+        except Exception as exc:  # noqa: BLE001 — training must never cost a run
+            logger.warning(
+                f"Policy training failed after session {self.session_id} "
+                f"({type(exc).__name__}: {exc})."
             )
 
         await ws_manager.broadcast(

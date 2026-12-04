@@ -117,8 +117,12 @@ class TrajectoryRecorder:
         max_research_time_minutes: int,
         enabled: bool = True,
         shadow_enabled: bool = True,
+        user_id: str | None = None,
     ) -> None:
         self.session_id = session_id
+        #: Owner of the run, so the transition is attributable and the shadow can
+        #: read that user's own policy before the shared global one.
+        self.user_id = user_id
         self.question = question
         self.depth = depth
         self.max_iterations = max_iterations
@@ -141,6 +145,7 @@ class TrajectoryRecorder:
         self._last_prediction_id: str | None = None
         self._policy: TabularPolicy | None = None
         self._policy_id: str | None = None
+        self._policy_scope = "none"
         self._policy_loaded = False
 
     # ─── policy loading (once per run, never fatal) ──────────────────────────
@@ -150,20 +155,18 @@ class TrajectoryRecorder:
         self._policy_loaded = True
         try:
             async with _session_factory() as db:
-                from app.database.repository import PolicyRepository
+                # One selection rule for the recorder and the live loop: the user's
+                # own model once it has enough data, then the global one.
+                from app.services.rl.service import PolicyService
 
-                row = await PolicyRepository(db).get_active()
-                if row is None:
-                    return
-                policy = TabularPolicy.from_dict(row.payload)
+                policy, scope, policy_id = await PolicyService(db).select_for_user(
+                    self.user_id
+                )
                 if policy is None:
-                    logger.warning(
-                        f"Active RL policy {row.id} has an unrecognised payload; "
-                        f"shadow predictions disabled for this run."
-                    )
                     return
                 self._policy = policy
-                self._policy_id = row.id
+                self._policy_id = policy_id
+                self._policy_scope = scope
         except Exception as exc:  # noqa: BLE001 — shadow must never break a run
             logger.warning(
                 f"Could not load the offline policy ({type(exc).__name__}: {exc}); "
@@ -481,6 +484,7 @@ class TrajectoryRecorder:
             self._last_prediction_id = row.id
             return {
                 "policy_id": self._policy_id,
+                "policy_scope": self._policy_scope,
                 "policy_algorithm": self._policy.describe()["algorithm"],
                 "jev_action": jev_action,
                 "jev_expected_value": jev_expected,

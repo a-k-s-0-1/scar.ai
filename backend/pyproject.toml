@@ -22,7 +22,6 @@ select = ["E4", "E7", "E9", "F", "BLE", "UP", "PIE", "FURB"]
 "app/api/routes/research.py" = ["BLE001"]  # a client socket closing mid-stream
 "app/integrations/cache_manager.py" = ["BLE001"]  # the cache is best-effort
 "app/integrations/llm_router.py" = ["BLE001"]  # the provider fallback ladder
-"app/integrations/ollama_client.py" = ["BLE001"]  # the optional local tier
 "app/main.py" = ["BLE001"]  # one broken component must not stop startup
 "app/services/claim_extractor.py" = ["BLE001"]  # model output is untrusted text
 "app/services/contradiction_detector.py" = ["BLE001"]  # same, for LLM verdicts

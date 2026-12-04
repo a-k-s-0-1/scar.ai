@@ -25,6 +25,7 @@ from app.database.models import (
     RLPrediction,
     SessionEvent,
     Source,
+    TrainingEvent,
     utc_now,
 )
 
@@ -86,11 +87,21 @@ class SessionRepository:
         return result.scalar_one_or_none()
 
     async def list_sessions(
-        self, skip: int = 0, limit: int = 50
+        self,
+        skip: int = 0,
+        limit: int = 50,
+        user_id: str | None = None,
     ) -> list[ResearchSession]:
+        """Return sessions newest first, optionally only one principal's own.
+
+        ``user_id=None`` keeps the original behaviour (every session): only
+        pass an id when the caller really wants the list narrowed.
+        """
+        stmt = select(ResearchSession)
+        if user_id is not None:
+            stmt = stmt.where(ResearchSession.user_id == user_id)
         stmt = (
-            select(ResearchSession)
-            .order_by(ResearchSession.created_at.desc())
+            stmt.order_by(ResearchSession.created_at.desc())
             .offset(skip)
             .limit(limit)
         )
@@ -217,13 +228,44 @@ class SessionEventRepository:
 
 
 class MemoryRepository:
-    """Data access methods for long-term memory items."""
+    """Data access methods for long-term memory items, scoped to one owner.
 
-    def __init__(self, db: AsyncSession) -> None:
+    The default is the narrow view: one account's rows, or the ownerless service
+    rows when no account is given. ``all_owners`` is the operator's cross-owner
+    view and is never used by an account-facing path.
+    """
+
+    def __init__(
+        self,
+        db: AsyncSession,
+        user_id: str | None = None,
+        *,
+        all_owners: bool = False,
+    ) -> None:
         self.db = db
+        self.user_id = user_id
+        self.all_owners = all_owners
+
+    def _owner_clause(self):
+        if self.user_id is None:
+            return MemoryItem.user_id.is_(None)
+        return MemoryItem.user_id == self.user_id
+
+    def scoped(self, stmt):
+        """Restrict a statement to the owner, unless this is the operator view."""
+        if self.all_owners:
+            return stmt
+        return stmt.where(self._owner_clause())
 
     async def get_by_key(self, kind: str, key: str) -> MemoryItem | None:
-        stmt = select(MemoryItem).where(MemoryItem.kind == kind, MemoryItem.key == key)
+        # Always owner-filtered, even for the operator view: an update must refresh
+        # the owner's row (or the ownerless service row), never someone else's
+        # knowledge stored under the same content-derived key.
+        stmt = select(MemoryItem).where(
+            MemoryItem.kind == kind,
+            MemoryItem.key == key,
+            self._owner_clause(),
+        )
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
@@ -262,6 +304,7 @@ class MemoryRepository:
             return existing
 
         item = MemoryItem(
+            user_id=self.user_id,
             kind=kind,
             key=key,
             text=text,
@@ -280,7 +323,7 @@ class MemoryRepository:
     async def list_items(
         self, kind: str | None = None, limit: int = 100, offset: int = 0
     ) -> list[MemoryItem]:
-        stmt = select(MemoryItem)
+        stmt = self.scoped(select(MemoryItem))
         if kind:
             stmt = stmt.where(MemoryItem.kind == kind)
         stmt = (
@@ -300,7 +343,7 @@ class MemoryRepository:
         cap, recall cost grows with total memory size and a long-lived project gets
         slower every run.
         """
-        stmt = select(MemoryItem)
+        stmt = self.scoped(select(MemoryItem))
         if kinds:
             stmt = stmt.where(MemoryItem.kind.in_(kinds))
         stmt = stmt.order_by(MemoryItem.updated_at.desc()).limit(max(1, limit))
@@ -311,7 +354,7 @@ class MemoryRepository:
         """Record that items were recalled; reuse is what keeps knowledge alive."""
         if not item_ids:
             return 0
-        stmt = select(MemoryItem).where(MemoryItem.id.in_(item_ids))
+        stmt = self.scoped(select(MemoryItem)).where(MemoryItem.id.in_(item_ids))
         result = await self.db.execute(stmt)
         items = list(result.scalars().all())
         now = utc_now()
@@ -322,7 +365,8 @@ class MemoryRepository:
         return len(items)
 
     async def delete(self, item_id: str) -> bool:
-        item = await self.db.get(MemoryItem, item_id)
+        stmt = self.scoped(select(MemoryItem)).where(MemoryItem.id == item_id)
+        item = (await self.db.execute(stmt)).scalar_one_or_none()
         if item is None:
             return False
         await self.db.delete(item)
@@ -330,14 +374,16 @@ class MemoryRepository:
         return True
 
     async def count(self, kind: str | None = None) -> int:
-        stmt = select(func.count()).select_from(MemoryItem)
+        stmt = self.scoped(select(func.count()).select_from(MemoryItem))
         if kind:
             stmt = stmt.where(MemoryItem.kind == kind)
         result = await self.db.execute(stmt)
         return int(result.scalar() or 0)
 
     async def kind_counts(self) -> dict[str, int]:
-        stmt = select(MemoryItem.kind, func.count()).group_by(MemoryItem.kind)
+        stmt = self.scoped(
+            select(MemoryItem.kind, func.count()).group_by(MemoryItem.kind)
+        )
         result = await self.db.execute(stmt)
         return {str(kind): int(total) for kind, total in result.all()}
 
@@ -822,10 +868,23 @@ class TransitionRepository:
         return list(result.scalars().all())
 
     async def list_transitions(
-        self, session_ids: list[str] | None = None, limit: int = 5000
+        self,
+        session_ids: list[str] | None = None,
+        limit: int = 5000,
+        user_id: str | None = None,
     ) -> list[ResearchTransition]:
-        """Transitions ordered for dataset construction (session, then iteration)."""
+        """Transitions ordered for dataset construction (session, then iteration).
+
+        ``user_id`` narrows the set to one principal's runs through the session
+        that owns them — the session is the single source of ownership. ``None``
+        keeps the global dataset.
+        """
         stmt = select(ResearchTransition)
+        if user_id is not None:
+            stmt = stmt.join(
+                ResearchSession,
+                ResearchSession.id == ResearchTransition.session_id,
+            ).where(ResearchSession.user_id == user_id)
         if session_ids:
             stmt = stmt.where(ResearchTransition.session_id.in_(session_ids))
         stmt = (
@@ -859,17 +918,18 @@ class TransitionRepository:
         result = await self.db.execute(stmt)
         return sorted(str(value) for value in result.scalars().all())
 
-    async def finished_session_ids(self) -> list[str]:
+    async def finished_session_ids(self, user_id: str | None = None) -> list[str]:
         """Sessions whose run actually finished (status-based, no transitions needed).
 
         This is the backfill's candidate list: historical runs predate transitions
-        entirely, so "has a done transition" can never describe them.
+        entirely, so "has a done transition" can never describe them. ``user_id``
+        narrows it to one principal's runs.
         """
-        from app.database.models import ResearchSession
-
         stmt = select(ResearchSession.id).where(
             ResearchSession.status == "completed"
         )
+        if user_id is not None:
+            stmt = stmt.where(ResearchSession.user_id == user_id)
         result = await self.db.execute(stmt)
         return sorted(str(value) for value in result.scalars().all())
 
@@ -895,6 +955,8 @@ class PolicyRepository:
         metrics: dict[str, Any] | None = None,
         notes: str | None = None,
         active: bool = False,
+        scope: str = "global",
+        owner_user_id: str | None = None,
     ) -> RLPolicy:
         policy = RLPolicy(
             name=name,
@@ -903,6 +965,8 @@ class PolicyRepository:
             dataset_version=dataset_version,
             dataset_hash=dataset_hash,
             baseline=baseline,
+            scope=scope,
+            owner_user_id=owner_user_id,
             samples=samples,
             sessions=sessions,
             payload=payload,
@@ -918,37 +982,115 @@ class PolicyRepository:
     async def get_by_id(self, policy_id: str) -> RLPolicy | None:
         return await self.db.get(RLPolicy, policy_id)
 
-    async def get_active(self) -> RLPolicy | None:
-        stmt = (
-            select(RLPolicy)
-            .where(RLPolicy.active.is_(True))
-            .order_by(RLPolicy.created_at.desc())
-            .limit(1)
+    async def get_active(
+        self, scope: str = "global", owner_user_id: str | None = None
+    ) -> RLPolicy | None:
+        """The active policy in one scope: the shared model, or one user's model."""
+        stmt = select(RLPolicy).where(
+            RLPolicy.active.is_(True), RLPolicy.scope == scope
         )
+        if owner_user_id is None:
+            stmt = stmt.where(RLPolicy.owner_user_id.is_(None))
+        else:
+            stmt = stmt.where(RLPolicy.owner_user_id == owner_user_id)
+        stmt = stmt.order_by(RLPolicy.created_at.desc()).limit(1)
         result = await self.db.execute(stmt)
         return result.scalar_one_or_none()
 
-    async def list_policies(self, limit: int = 50) -> list[RLPolicy]:
-        stmt = select(RLPolicy).order_by(RLPolicy.created_at.desc()).limit(max(1, limit))
+    async def list_policies(
+        self,
+        limit: int = 50,
+        scope: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> list[RLPolicy]:
+        stmt = select(RLPolicy)
+        if scope is not None:
+            stmt = stmt.where(RLPolicy.scope == scope)
+        if owner_user_id is not None:
+            stmt = stmt.where(RLPolicy.owner_user_id == owner_user_id)
+        stmt = stmt.order_by(RLPolicy.created_at.desc()).limit(max(1, limit))
         result = await self.db.execute(stmt)
         return list(result.scalars().all())
 
     async def set_active(self, policy_id: str) -> RLPolicy | None:
-        """Promote one policy, demoting every other in the same transaction."""
-        stmt = select(RLPolicy).where(RLPolicy.active.is_(True))
-        result = await self.db.execute(stmt)
-        for existing in result.scalars().all():
-            existing.active = False
+        """Promote one policy, demoting only its rivals in the same scope.
+
+        A user's model becoming active must never switch off the global model.
+        """
         policy = await self.get_by_id(policy_id)
         if policy is None:
             return None
+        stmt = select(RLPolicy).where(
+            RLPolicy.active.is_(True), RLPolicy.scope == policy.scope
+        )
+        if policy.owner_user_id is None:
+            stmt = stmt.where(RLPolicy.owner_user_id.is_(None))
+        else:
+            stmt = stmt.where(RLPolicy.owner_user_id == policy.owner_user_id)
+        result = await self.db.execute(stmt)
+        for existing in result.scalars().all():
+            existing.active = False
         policy.active = True
         await self.db.flush()
         return policy
 
+    async def prune_scope(
+        self, scope: str, owner_user_id: str | None, keep: int
+    ) -> int:
+        """Delete all but the newest ``keep`` inactive policies in one scope."""
+        stmt = select(RLPolicy).where(RLPolicy.scope == scope)
+        if owner_user_id is None:
+            stmt = stmt.where(RLPolicy.owner_user_id.is_(None))
+        else:
+            stmt = stmt.where(RLPolicy.owner_user_id == owner_user_id)
+        stmt = stmt.order_by(RLPolicy.created_at.desc())
+        rows = list((await self.db.execute(stmt)).scalars().all())
+        stale = [row for row in rows[keep:] if not row.active]
+        for row in stale:
+            await self.db.delete(row)
+        await self.db.flush()
+        return len(stale)
+
     async def count(self) -> int:
         result = await self.db.execute(select(func.count()).select_from(RLPolicy))
         return int(result.scalar() or 0)
+
+
+class TrainingEventRepository:
+    """Data access for the incremental-training markers."""
+
+    def __init__(self, db: AsyncSession) -> None:
+        self.db = db
+
+    async def get(
+        self, session_id: str, scope: str, owner_user_id: str | None = None
+    ) -> TrainingEvent | None:
+        stmt = select(TrainingEvent).where(
+            TrainingEvent.session_id == session_id,
+            TrainingEvent.scope == scope,
+        )
+        if owner_user_id is None:
+            stmt = stmt.where(TrainingEvent.owner_user_id.is_(None))
+        else:
+            stmt = stmt.where(TrainingEvent.owner_user_id == owner_user_id)
+        result = await self.db.execute(stmt)
+        return result.scalar_one_or_none()
+
+    async def create(
+        self,
+        *,
+        session_id: str,
+        scope: str,
+        owner_user_id: str | None = None,
+    ) -> TrainingEvent:
+        event = TrainingEvent(
+            session_id=session_id,
+            scope=scope,
+            owner_user_id=owner_user_id,
+        )
+        self.db.add(event)
+        await self.db.flush()
+        return event
 
 
 class PredictionRepository:

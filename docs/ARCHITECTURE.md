@@ -1085,3 +1085,27 @@ New tables (migration `002_learning_layer`): `research_transitions`, `rl_policie
 `/api/research/{id}/trajectory|decisions|predictions|state` and
 `/api/evaluation/*`; all inherit the existing API-key auth, rate limits and error
 envelope.
+
+## Self-learning and per-user memory (migration `005_learning_ownership`)
+
+- **Ownership.** `memory_items.user_id` points at the principal (`users.id`) that
+  produced the row; a transition is owned through its session, so no duplicate owner
+  column exists. `LongTermMemory(user_id=...)` filters every read and write;
+  `MemoryRepository` applies the owner filter even to service-identity updates, so a
+  shared dedupe key can never overwrite another account's knowledge. Rows with a NULL
+  owner are legacy/service rows, visible only to the cross-owner service view.
+- **Two policies.** `rl_policies` carries `scope` (`global` | `user`) and
+  `owner_user_id`. `PolicyService.learn_from_session` folds a finished run's
+  transitions into the owner's active policy and the global one with
+  `TabularPolicy.absorb` — the same update as `train`, starting from the stored
+  counts, so no history replay is needed. `rl_training_events` (unique per session,
+  scope and owner) makes a retry a no-op. Only the newest
+  `RL_POLICY_HISTORY` versions survive per scope.
+- **Acting on it.** `RL_DECISION_MODE=hybrid` lets `PolicyService.select_for_user`
+  pick the user model first, then the global model, and the orchestrator may adopt a
+  recommended executable action when its support reaches
+  `RL_POLICY_SUPPORT_THRESHOLD`. STOP is never overridden and JEV keeps timeout,
+  budget, plateau and contradiction rules. `shadow` keeps the old behaviour.
+- **Surface.** `GET /api/evaluation/learning` reports the caller's samples, the
+  global totals and the effective mode; `GET /api/evaluation/policies` returns only
+  the caller's own models plus the shared global one.

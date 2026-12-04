@@ -8,7 +8,11 @@ box that silently changes how later runs behave.
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.api.dependencies import ApiKeyAuth, DbSession
+from app.api.dependencies import (
+    CurrentUser,
+    DbSession,
+    load_authorized_session,
+)
 from app.api.errors import SessionNotFoundError
 from app.api.schemas.memory import (
     MemoryConflictItem,
@@ -35,6 +39,11 @@ from app.services.memory import (
 from app.services.memory.promote import promote_session
 
 router = APIRouter(prefix="/api/memory", tags=["Long-Term Memory"])
+
+
+def _memory_for(auth: CurrentUser) -> LongTermMemory:
+    """The caller's own store; the service identity keeps the cross-owner view."""
+    return LongTermMemory(user_id=auth.user_id, all_owners=auth.is_service)
 
 
 def _to_model(item: dict) -> MemoryItemModel:
@@ -64,7 +73,7 @@ def _to_model(item: dict) -> MemoryItemModel:
     summary="List what the agent remembers across sessions",
 )
 async def list_memory(
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
     kind: str | None = Query(None, description="Filter by memory kind"),
     limit: int = Query(50, ge=1, le=200),
     offset: int = Query(0, ge=0),
@@ -76,7 +85,7 @@ async def list_memory(
             detail=f"Unknown memory kind '{kind}'. Known kinds: {memory_kinds()}",
         )
 
-    memory = LongTermMemory()
+    memory = _memory_for(auth)
     items = await memory.list_items(kind=kind, limit=limit, offset=offset)
     return MemoryListResponse(total=len(items), items=[_to_model(i) for i in items])
 
@@ -87,13 +96,13 @@ async def list_memory(
     summary="Semantic/structured search over remembered knowledge",
 )
 async def search_memory(
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
     q: str = Query(..., min_length=1, description="What to search for"),
     kind: str | None = Query(None, description="Restrict to one kind"),
     limit: int = Query(8, ge=1, le=50),
 ) -> MemoryListResponse:
     """Structured search over the memory store (the same retrieval the loop uses)."""
-    memory = LongTermMemory()
+    memory = _memory_for(auth)
     kinds = [kind] if kind else None
     items = await memory.recall(q, kinds=kinds, limit=limit, touch=False)
     return MemoryListResponse(
@@ -108,11 +117,16 @@ async def search_memory(
 )
 async def memory_for_session(
     session_id: str,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
+    db: DbSession,
     limit: int = Query(200, ge=1, le=500),
 ) -> MemorySessionResponse:
     """Every remembered item this run is responsible for, each with its provenance."""
-    items = await LongTermMemory().items_for_session(session_id, limit=limit)
+    # The memory store is global, so the session id is the only ownership
+    # boundary: without this check any account could read what another
+    # account's research taught the agent.
+    await load_authorized_session(db, session_id, auth)
+    items = await _memory_for(auth).items_for_session(session_id, limit=limit)
     return MemorySessionResponse(
         session_id=session_id, total=len(items), items=items
     )
@@ -124,7 +138,7 @@ async def memory_for_session(
     summary="Remembered facts that moved, conflict, or need verification",
 )
 async def memory_conflicts(
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
     # Named ``status_filter`` so it cannot shadow the ``fastapi.status`` module used
     # below for the error codes.
     status_filter: str | None = Query(
@@ -156,7 +170,7 @@ async def memory_conflicts(
             ),
         )
 
-    memory = LongTermMemory()
+    memory = _memory_for(auth)
     items = await memory.versioned_claims(
         statuses=[status_filter] if status_filter else None, limit=limit
     )
@@ -203,7 +217,7 @@ async def memory_conflicts(
 )
 async def promote_memory(
     payload: MemoryPromoteRequest,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
     db: DbSession,
 ) -> MemoryPromoteResponse:
     """Re-derive what a session is worth remembering from its stored evidence.
@@ -211,13 +225,15 @@ async def promote_memory(
     Useful for runs recorded before memory (or versioning) existed, and idempotent:
     keys are content-derived, so promoting twice updates rather than duplicates.
     """
-    if await SessionRepository(db).get_by_id(payload.session_id) is None:
+    if not auth.is_service:
+        await load_authorized_session(db, payload.session_id, auth)
+    elif await SessionRepository(db).get_by_id(payload.session_id) is None:
         raise SessionNotFoundError(payload.session_id)
 
     result = await promote_session(
         payload.session_id,
         db,
-        LongTermMemory(),
+        _memory_for(auth),
         max_claims=payload.max_claims,
         max_sources=payload.max_sources,
     )
@@ -234,9 +250,9 @@ async def promote_memory(
     response_model=MemoryStatsResponse,
     summary="Memory store size, composition and forgetting policy",
 )
-async def memory_stats(auth: ApiKeyAuth) -> MemoryStatsResponse:
+async def memory_stats(auth: CurrentUser) -> MemoryStatsResponse:
     """Report how much is remembered, how much carries a vector, and how fast it decays."""
-    stats = await LongTermMemory().stats()
+    stats = await _memory_for(auth).stats()
     return MemoryStatsResponse(**stats)
 
 
@@ -246,7 +262,7 @@ async def memory_stats(auth: ApiKeyAuth) -> MemoryStatsResponse:
     summary="Recall knowledge relevant to a question",
 )
 async def recall_memory(
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
     q: str = Query(..., min_length=1, description="Question or topic to recall for"),
     kind: str | None = Query(None, description="Restrict recall to one kind"),
     limit: int = Query(8, ge=1, le=50),
@@ -256,7 +272,7 @@ async def recall_memory(
     Returns the score breakdown per item — lexical, semantic and decay — because a
     recall that cannot be explained cannot be tuned.
     """
-    memory = LongTermMemory()
+    memory = _memory_for(auth)
     kinds = [kind] if kind else None
     items = await memory.recall(q, kinds=kinds, limit=limit, touch=False)
     return MemoryListResponse(
@@ -269,9 +285,9 @@ async def recall_memory(
     response_model=MemoryPruneResponse,
     summary="Forget decayed knowledge and enforce the size cap",
 )
-async def prune_memory(auth: ApiKeyAuth) -> MemoryPruneResponse:
+async def prune_memory(auth: CurrentUser) -> MemoryPruneResponse:
     """Run the forgetting policy on demand instead of waiting for the next run."""
-    removed = await LongTermMemory().decay_and_prune()
+    removed = await _memory_for(auth).decay_and_prune()
     return MemoryPruneResponse(**removed)
 
 
@@ -280,9 +296,13 @@ async def prune_memory(auth: ApiKeyAuth) -> MemoryPruneResponse:
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Forget one remembered item",
 )
-async def forget_memory_item(item_id: str, auth: ApiKeyAuth) -> None:
-    """Delete a single memory item — the user's override of what was learned."""
-    deleted = await LongTermMemory().forget(item_id)
+async def forget_memory_item(item_id: str, auth: CurrentUser) -> None:
+    """Delete a single memory item — the user's override of what was learned.
+
+    Owner-filtered: another account's item answers exactly like a missing one, so
+    the id space is not an oracle for someone else's knowledge.
+    """
+    deleted = await _memory_for(auth).forget(item_id)
     if not deleted:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

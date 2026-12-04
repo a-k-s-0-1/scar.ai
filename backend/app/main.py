@@ -16,6 +16,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.api.dependencies import DbSession
 from app.api.errors import register_exception_handlers
 from app.api.middleware import RequestContextMiddleware
+from app.api.routes.auth import router as auth_router
+from app.api.routes.billing import router as billing_router
 from app.api.routes.evaluation import router as evaluation_router
 from app.api.routes.evidence import router as evidence_router
 from app.api.routes.knowledge import router as knowledge_router
@@ -27,6 +29,7 @@ from app.api.routes.trajectory import router as trajectory_router
 from app.config import get_settings
 from app.database.session import async_session_maker, prepare_database
 from app.integrations.cache_manager import cache_manager
+from app.services.billing.packages import ensure_package_catalog
 from app.services.event_recorder import record_session_event
 from app.services.session_manager import SessionManager
 from app.utils.logger import logger
@@ -49,17 +52,27 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     except Exception as e:
         logger.error(f"Database initialization failed: {e}")
 
-    # 2. Make every broadcast durable so finished sessions can be replayed
+    # 2. Seed the package catalogue. Idempotent, and run in every
+    # environment so a create_all development database gets the rows too.
+    try:
+        async with async_session_maker() as catalog_db:
+            created = await ensure_package_catalog(catalog_db)
+        if created:
+            logger.info(f"Seeded {created} package catalogue row(s).")
+    except SQLAlchemyError as e:
+        logger.error(f"Package catalogue seeding failed: {e}")
+
+    # 3. Make every broadcast durable so finished sessions can be replayed
     ws_manager.set_event_recorder(record_session_event)
 
-    # 3. Reconcile sessions interrupted by a previous process
+    # 4. Reconcile sessions interrupted by a previous process
     try:
         async with async_session_maker() as startup_db:
             await SessionManager.reconcile_interrupted_sessions(startup_db)
     except SQLAlchemyError as e:
         logger.warning(f"Session reconciliation warning: {e}")
 
-    # 4. Initialize cache
+    # 5. Initialize cache
     try:
         await cache_manager.initialize()
     except Exception as e:
@@ -95,6 +108,8 @@ app.add_middleware(
 )
 
 # Include Routers
+app.include_router(auth_router)
+app.include_router(billing_router)
 app.include_router(research_router)
 app.include_router(sessions_router)
 app.include_router(knowledge_router)

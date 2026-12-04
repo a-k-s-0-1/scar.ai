@@ -1,16 +1,24 @@
 """Research orchestration API endpoints and WebSocket progression handler."""
 
 import secrets
+from typing import NoReturn
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect, status
 
-from app.api.dependencies import ApiKeyAuth, DbSession
+from app.api.dependencies import (
+    AuthContext,
+    CurrentUser,
+    DbSession,
+    load_authorized_session,
+    owns_session,
+)
 from app.api.errors import (
+    InsufficientCreditsError,
     InvalidQuestionError,
-    SessionNotFoundError,
     SynthesisNotRetryableError,
 )
 from app.api.rate_limit import enforce_rate_limit
+from app.api.routes.session_payload import build_session_response
 from app.api.schemas.research import (
     ResearchQuestionInput,
     ResearchSessionResponse,
@@ -19,9 +27,17 @@ from app.api.schemas.research import (
     SessionEventsResponse,
     StopSessionResponse,
 )
-from app.config import get_settings
-from app.database.repository import SessionEventRepository, SessionRepository
-from app.services.depth_config import get_depth_profile
+from app.config import Settings, get_settings
+from app.database.models import ResearchSession
+from app.database.repository import SessionEventRepository
+from app.database.session import async_session_maker
+from app.services.auth import service as auth_service
+from app.services.billing.credits import consume_credit
+from app.services.billing.packages import (
+    catalogue_payload,
+    list_packages,
+    unit_prices,
+)
 from app.services.report_generator import (
     MAX_SYNTHESIS_RETRIES,
     ReportGenerator,
@@ -38,6 +54,12 @@ router = APIRouter(prefix="/api/research", tags=["Research"])
 settings = get_settings()
 
 
+async def _require_packs(db: DbSession, payload: ResearchQuestionInput) -> NoReturn:
+    """Refuse a start with no credit at the chosen depth, offering the packs."""
+    catalogue = catalogue_payload(await list_packages(db))
+    raise InsufficientCreditsError(payload.depth, catalogue, unit_prices())
+
+
 @router.post(
     "/start",
     response_model=ResearchSessionResponse,
@@ -47,12 +69,18 @@ settings = get_settings()
 async def start_research(
     payload: ResearchQuestionInput,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
 ) -> ResearchSessionResponse:
-    """Validate question, persist initial session, and trigger asynchronous orchestrator."""
+    """Validate the question, spend a credit, and start the research loop.
+
+    A signed-in account spends exactly one credit at the chosen depth. With
+    none left it is offered the credit packs. The service identity is exempt:
+    it spends no credit, which keeps the CLI and the test suite working as
+    before.
+    """
     enforce_rate_limit(
         "research:start",
-        auth,
+        auth.identifier,
         settings.HTTP_RATE_LIMIT_STARTS_PER_MINUTE,
         context={"endpoint": "POST /api/research/start"},
     )
@@ -60,6 +88,11 @@ async def start_research(
     is_valid, reason = validate_question(payload.question)
     if not is_valid:
         raise InvalidQuestionError(reason)
+
+    # Read the identity now: a rollback below would expire these attributes,
+    # and touching an expired object is lazy IO outside the event loop.
+    user_id = auth.user_id
+    account_id = None if auth.account is None else auth.account.id
 
     session = await SessionManager.create_session(
         question=payload.question,
@@ -71,36 +104,25 @@ async def start_research(
         max_research_time_minutes=payload.max_research_time_minutes,
         min_sources_required=payload.min_sources_required,
         output_format=payload.output_format,
+        user_id=user_id,
     )
+
+    if account_id is not None:
+        balance = await consume_credit(
+            db, account_id=account_id, depth=payload.depth
+        )
+        if balance is None:
+            # No credit at this depth. Drop the provisional session first, so
+            # a research that never started is not left in the history.
+            await db.rollback()
+            await _require_packs(db, payload)
+
     await db.commit()
 
     # Launch background task
     launch_research_task(session.id)
 
-    profile = get_depth_profile(payload.depth)
-
-    return ResearchSessionResponse(
-        id=session.id,
-        question=session.question,
-        depth=session.depth,
-        domain=session.domain,
-        geographic_scope=session.geographic_scope,
-        time_range=session.time_range,
-        max_research_time_minutes=session.max_research_time_minutes,
-        min_sources_required=session.min_sources_required,
-        output_format=session.output_format,
-        status=session.status,
-        current_iteration=session.current_iteration,
-        max_iterations=profile.max_iterations,
-        started_at=session.started_at,
-        completed_at=session.completed_at,
-        estimated_time_seconds=profile.estimated_seconds,
-        error_message=session.error_message,
-        total_sources=0,
-        total_claims=0,
-        created_at=session.created_at,
-        updated_at=session.updated_at,
-    )
+    return await build_session_response(session, db)
 
 
 @router.get(
@@ -111,46 +133,18 @@ async def start_research(
 async def get_research_session(
     session_id: str,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
 ) -> ResearchSessionResponse:
     """Retrieve session status, metrics, and summary data."""
     enforce_rate_limit(
         "research:read",
-        auth,
+        auth.identifier,
         settings.HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE,
         context={"session_id": session_id},
     )
 
-    repo = SessionRepository(db)
-    session = await repo.get_by_id(session_id)
-    if not session:
-        raise SessionNotFoundError(session_id)
-
-    stats = await SessionManager.get_session_stats(session_id, db)
-    profile = get_depth_profile(session.depth)
-
-    return ResearchSessionResponse(
-        id=session.id,
-        question=session.question,
-        depth=session.depth,
-        domain=session.domain,
-        geographic_scope=session.geographic_scope,
-        time_range=session.time_range,
-        max_research_time_minutes=session.max_research_time_minutes,
-        min_sources_required=session.min_sources_required,
-        output_format=session.output_format,
-        status=session.status,
-        current_iteration=session.current_iteration,
-        max_iterations=profile.max_iterations,
-        started_at=session.started_at,
-        completed_at=session.completed_at,
-        estimated_time_seconds=profile.estimated_seconds,
-        error_message=session.error_message,
-        total_sources=stats["total_sources"],
-        total_claims=stats["total_claims"],
-        created_at=session.created_at,
-        updated_at=session.updated_at,
-    )
+    session = await load_authorized_session(db, session_id, auth)
+    return await build_session_response(session, db)
 
 
 @router.post(
@@ -161,20 +155,17 @@ async def get_research_session(
 async def stop_research_session(
     session_id: str,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
 ) -> StopSessionResponse:
     """Manually halt an active research loop."""
     enforce_rate_limit(
         "research:stop",
-        auth,
+        auth.identifier,
         settings.HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE,
         context={"session_id": session_id},
     )
 
-    repo = SessionRepository(db)
-    session = await repo.get_by_id(session_id)
-    if not session:
-        raise SessionNotFoundError(session_id)
+    await load_authorized_session(db, session_id, auth)
 
     await SessionManager.stop_session(session_id, db)
     await db.commit()
@@ -195,7 +186,7 @@ async def stop_research_session(
 async def retry_report_synthesis(
     session_id: str,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
 ) -> RetrySynthesisResponse:
     """Spend one more model pass on the evidence already gathered.
 
@@ -206,23 +197,18 @@ async def retry_report_synthesis(
     """
     enforce_rate_limit(
         "research:retry_synthesis",
-        auth,
+        auth.identifier,
         settings.HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE,
         context={"session_id": session_id},
     )
 
-    repo = SessionRepository(db)
-    session = await repo.get_by_id(session_id)
-    if not session:
-        raise SessionNotFoundError(session_id)
+    session = await load_authorized_session(db, session_id, auth)
 
     # Everything that reads or advances the attempt count happens under the
     # session's lock, so a double submit cannot buy two model calls for one
     # recorded attempt or slip past the retry cap on a stale count.
     async with synthesis_lock(session_id):
-        session = await repo.get_by_id(session_id)
-        if session is None:
-            raise SessionNotFoundError(session_id)
+        session = await load_authorized_session(db, session_id, auth)
         # Sessions do not expire attributes on commit, so a retry that finished
         # while this one waited on the lock is only visible after an explicit read.
         await db.refresh(session)
@@ -280,7 +266,7 @@ async def retry_report_synthesis(
 async def get_session_events(
     session_id: str,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
     after_seq: int = Query(default=0, ge=0, description="Resume after this sequence"),
     limit: int = Query(default=500, ge=1, le=2000),
 ) -> SessionEventsResponse:
@@ -291,15 +277,12 @@ async def get_session_events(
     """
     enforce_rate_limit(
         "research:read",
-        auth,
+        auth.identifier,
         settings.HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE,
         context={"session_id": session_id},
     )
 
-    repo = SessionRepository(db)
-    session = await repo.get_by_id(session_id)
-    if not session:
-        raise SessionNotFoundError(session_id)
+    await load_authorized_session(db, session_id, auth)
 
     events = await SessionEventRepository(db).list_events(
         session_id, after_seq=after_seq, limit=limit
@@ -322,22 +305,61 @@ async def get_session_events(
     )
 
 
+async def _socket_auth(
+    websocket: WebSocket, settings: Settings
+) -> AuthContext | None:
+    """Resolve a socket's credential from its query parameters.
+
+    Sockets cannot set headers, so the credential travels as ``?token=`` (an
+    account bearer token) or ``?api_key=`` (the deployment's service key).
+    ``None`` means the credential did not verify and the socket must close.
+    """
+    token = websocket.query_params.get("token", "")
+    if token:
+        async with async_session_maker() as ws_db:
+            account = await auth_service.resolve_token(ws_db, token)
+        if account is None:
+            return None
+        return AuthContext(account=account, token=token)
+
+    provided_key = websocket.query_params.get("api_key", "")
+    # An unconfigured key must fail closed here: an empty string would otherwise
+    # make the comparison a no-op and open every session to anyone.
+    if not settings.API_KEY or not secrets.compare_digest(
+        provided_key, settings.API_KEY
+    ):
+        return None
+    return AuthContext(account=None)
+
+
 @router.websocket("/ws/{session_id}")
 async def websocket_endpoint(websocket: WebSocket, session_id: str) -> None:
     """Stream live iteration updates and findings over WebSocket.
 
-    Browser sockets cannot set headers, so the key travels as a query parameter.
-    The socket is refused before acceptance when the key does not match, otherwise
-    anyone could subscribe to another user's live research stream.
+    A socket that names another account's session is refused before
+    acceptance, otherwise anyone could subscribe to a stranger's live stream. A
+    session id that does not exist still opens, because the stream then simply
+    carries no data.
     """
     settings = get_settings()
-    provided_key = websocket.query_params.get("api_key", "")
-    if settings.API_KEY and not secrets.compare_digest(provided_key, settings.API_KEY):
+    auth = await _socket_auth(websocket, settings)
+    if auth is None:
         logger.warning(
             f"Rejected unauthenticated WebSocket subscription for session {session_id}."
         )
         await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
         return
+
+    if not auth.is_service:
+        async with async_session_maker() as ws_db:
+            session = await ws_db.get(ResearchSession, session_id)
+        if session is not None and not owns_session(session, auth):
+            logger.warning(
+                f"Rejected WebSocket subscription to another account's session "
+                f"{session_id}."
+            )
+            await websocket.close(code=status.WS_1008_POLICY_VIOLATION)
+            return
 
     await ws_manager.connect(websocket, session_id)
     try:

@@ -19,12 +19,15 @@ import {
   runEvaluation,
   listEvaluationResults,
   listPolicies,
+  getLearningStatus,
+  trainPolicy,
   activatePolicy,
   getRewardFormula,
 } from "@/lib/api";
 import type {
   DatasetStats,
   OfflinePolicy,
+  LearningStatus,
   EvaluationReport,
   EvaluationRunSummary,
 } from "@/lib/types";
@@ -66,6 +69,9 @@ export function EvaluationDashboard({ className = "" }: EvaluationDashboardProps
 
   const [policies, setPolicies] = useState<OfflinePolicy[]>([]);
   const [policiesLoading, setPoliciesLoading] = useState(true);
+  const [learning, setLearning] = useState<LearningStatus | null>(null);
+  const [training, setTraining] = useState(false);
+  const [learningMessage, setLearningMessage] = useState<string>("");
 
   const [runs, setRuns] = useState<EvaluationRunSummary[]>([]);
   const [runsLoading, setRunsLoading] = useState(true);
@@ -112,6 +118,8 @@ export function EvaluationDashboard({ className = "" }: EvaluationDashboardProps
         setPoliciesLoading(true);
         const res = await listPolicies();
         if (!ignore) setPolicies(res.policies);
+        const status = await getLearningStatus();
+        if (!ignore) setLearning(status);
       } catch {
         /* leave policies empty */
       } finally {
@@ -145,8 +153,29 @@ export function EvaluationDashboard({ className = "" }: EvaluationDashboardProps
     try {
       const res = await listPolicies();
       setPolicies(res.policies);
+      setLearning(await getLearningStatus());
     } catch {
       /* ignore */
+    }
+  };
+
+  const retrain = async () => {
+    setTraining(true);
+    setLearningMessage("Training the global model from the recorded transitions…");
+    try {
+      const result = await trainPolicy({ activate: true, name: "manual-global" });
+      setLearningMessage(
+        result.trained
+          ? `Trained on ${result.policy?.samples ?? 0} transition(s). Your own model keeps learning automatically after every run.`
+          : "No transitions recorded yet, so there is nothing to train on."
+      );
+      await refreshPolicies();
+    } catch (err) {
+      setLearningMessage(
+        err instanceof Error ? err.message : "Could not train the model."
+      );
+    } finally {
+      setTraining(false);
     }
   };
 
@@ -392,6 +421,96 @@ export function EvaluationDashboard({ className = "" }: EvaluationDashboardProps
 
           {collapsedSections["policies"] && (
             <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: "4px 0 8px" }}>
+              <div
+                className="card"
+                style={{ padding: "12px 14px", background: "var(--bg-subtle)", borderRadius: 8 }}
+              >
+                <h3 style={{ margin: 0, fontSize: "0.82rem", fontWeight: 700 }}>
+                  Self-learning
+                </h3>
+                <p style={{ margin: "4px 0 10px", fontSize: "0.78rem", color: "var(--text-secondary)" }}>
+                  Every finished research folds its transitions into your own model and the
+                  shared global model. Your model learns only from your runs; the global one
+                  learns from everyone&apos;s and is the cold-start fallback.
+                </p>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  <div>
+                    <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                      Your model
+                    </div>
+                    <div style={{ fontSize: "0.8rem", marginTop: 4 }}>
+                      {learning ? (
+                        <>
+                          <div>
+                            <strong style={{ fontVariantNumeric: "tabular-nums" }}>
+                              {learning.own_samples}
+                            </strong>{" "}
+                            transition(s) from {learning.own_sessions} run(s)
+                          </div>
+                          <div style={{ color: "var(--text-muted)", fontSize: "0.75rem", marginTop: 2 }}>
+                            {learning.own_source === "user"
+                              ? "Deciding with your own model."
+                              : learning.own_source === "global"
+                                ? "Too little of your data yet; using the global model."
+                                : "Not enough data yet; JEV decides."}
+                          </div>
+                        </>
+                      ) : (
+                        <span style={{ color: "var(--text-muted)" }}>Loading…</span>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ fontSize: "0.72rem", color: "var(--text-muted)", textTransform: "uppercase", letterSpacing: "0.04em" }}>
+                      Global model
+                    </div>
+                    <div style={{ fontSize: "0.8rem", marginTop: 4 }}>
+                      {learning ? (
+                        <>
+                          <div>
+                            <strong style={{ fontVariantNumeric: "tabular-nums" }}>
+                              {learning.global_samples}
+                            </strong>{" "}
+                            transition(s) from {learning.global_sessions} run(s)
+                          </div>
+                          <div style={{ color: "var(--text-muted)", fontSize: "0.75rem", marginTop: 2 }}>
+                            Mode: {learning.decision_mode} · needs {" "}
+                            {learning.support_threshold} matching step(s) to overrule JEV
+                          </div>
+                        </>
+                      ) : (
+                        <span style={{ color: "var(--text-muted)" }}>Loading…</span>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={retrain}
+                    disabled={training}
+                    aria-label="Retrain the global model from all recorded transitions"
+                    style={{ padding: "4px 10px", fontSize: "0.78rem" }}
+                  >
+                    <RefreshCw
+                      size={12}
+                      style={{ marginRight: 4 }}
+                      className={training ? "spin" : ""}
+                      aria-hidden="true"
+                    />
+                    {training ? "Training…" : "Retrain global model"}
+                  </button>
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    style={{ fontSize: "0.75rem", color: "var(--text-secondary)" }}
+                  >
+                    {learningMessage}
+                  </span>
+                </div>
+              </div>
+
               {policiesLoading ? (
                 <div style={{ padding: "20px", textAlign: "center", color: "var(--text-muted)", fontSize: "0.85rem" }}>Loading policies…</div>
               ) : policies.length === 0 ? (
@@ -416,6 +535,7 @@ export function EvaluationDashboard({ className = "" }: EvaluationDashboardProps
                       <div style={{ display: "flex", gap: 16, marginTop: 8, fontSize: "0.78rem", color: "var(--text-secondary)" }}>
                         <span>Samples: <strong style={{ color: "var(--text-primary)" }}>{policy.samples}</strong></span>
                         <span>Sessions: <strong style={{ color: "var(--text-primary)" }}>{policy.sessions}</strong></span>
+                        <span>Scope: <strong style={{ color: "var(--text-primary)" }}>{policy.scope}</strong></span>
                         <span>Baseline: <strong style={{ color: "var(--text-primary)" }}>{policy.baseline}</strong></span>
                         {policy.metrics && Object.keys(policy.metrics).length > 0 && (
                           <span style={{ color: "var(--text-muted)" }}>metrics: {Object.keys(policy.metrics).length} keys</span>

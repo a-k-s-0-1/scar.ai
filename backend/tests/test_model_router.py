@@ -13,7 +13,7 @@ from app.integrations.llm_router import LLMRouter, TaskType, Tier
 from app.services.model_router import (
     BULK_LADDER,
     DEEP_LADDER,
-    LOCAL_LADDER,
+    FAST_LADDER,
     RoutingContext,
     cooldown_seconds,
     plan_route,
@@ -25,7 +25,7 @@ from app.services.model_router import (
 @pytest.mark.parametrize(
     ("task", "expected"),
     [
-        ("classify", LOCAL_LADDER),
+        ("classify", FAST_LADDER),
         ("extract", BULK_LADDER),
         ("summarize", BULK_LADDER),
         ("report", DEEP_LADDER),
@@ -57,14 +57,14 @@ def test_budget_pressure_conserves_instead_of_refusing() -> None:
 
 def test_context_pressure_alone_also_conserves() -> None:
     plan = plan_route(RoutingContext(task="classify", context_fraction=0.9))
-    assert plan.ladder == LOCAL_LADDER  # already cheapest-first
+    assert plan.ladder == FAST_LADDER  # already cheapest-first
     assert plan.downgraded is False
 
 
-def test_local_tier_can_be_disabled() -> None:
-    plan = plan_route(RoutingContext(task="classify", local_enabled=False))
+def test_fast_tier_can_be_disabled() -> None:
+    plan = plan_route(RoutingContext(task="classify", fast_enabled=False))
     assert plan.ladder == (Tier.BULK, Tier.DEEP)
-    assert Tier.LOCAL not in plan.ladder
+    assert Tier.FAST not in plan.ladder
 
 
 def test_a_cooling_down_tier_is_skipped() -> None:
@@ -99,7 +99,7 @@ def test_plan_never_returns_an_empty_ladder() -> None:
                     task=task,
                     call_fraction=fraction,
                     context_fraction=fraction,
-                    degraded=("local", "bulk", "deep"),
+                    degraded=("fast", "bulk", "deep"),
                 )
             )
             assert plan.ladder, f"{task} at {fraction} produced no attempt"

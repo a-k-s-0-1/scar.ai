@@ -2,14 +2,17 @@
 
 from fastapi import APIRouter
 
-from app.api.dependencies import ApiKeyAuth, DbSession
-from app.api.errors import SessionNotFoundError
+from app.api.dependencies import (
+    CurrentUser,
+    DbSession,
+    load_authorized_session,
+)
 from app.api.schemas.knowledge import (
     KnowledgeEdgeModel,
     KnowledgeGraphResponse,
     KnowledgeNodeModel,
 )
-from app.database.repository import KnowledgeRepository, SessionRepository
+from app.database.repository import KnowledgeRepository
 
 router = APIRouter(prefix="/api/research", tags=["Knowledge Graph"])
 
@@ -22,13 +25,10 @@ router = APIRouter(prefix="/api/research", tags=["Knowledge Graph"])
 async def get_knowledge_graph(
     session_id: str,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
 ) -> KnowledgeGraphResponse:
     """Retrieve nodes and edges representing the synthesized knowledge graph."""
-    session_repo = SessionRepository(db)
-    session = await session_repo.get_by_id(session_id)
-    if not session:
-        raise SessionNotFoundError(session_id)
+    await load_authorized_session(db, session_id, auth)
 
     know_repo = KnowledgeRepository(db)
     nodes, edges = await know_repo.get_graph(session_id)

@@ -43,10 +43,12 @@ from app.database.repository import (
     PredictionRepository,
     SessionRepository,
     SourceRepository,
+    TrainingEventRepository,
     TransitionRepository,
 )
 from app.services.metrics import compute_coverage_estimate, compute_information_gain
 from app.services.rl.dataset import (
+    DATASET_VERSION,
     TrajectoryDataset,
     TransitionRecord,
     build_dataset,
@@ -108,9 +110,14 @@ class TrajectoryService:
         self.repo = TransitionRepository(db)
 
     async def load_records(
-        self, session_ids: list[str] | None = None, limit: int = 5000
+        self,
+        session_ids: list[str] | None = None,
+        limit: int = 5000,
+        user_id: str | None = None,
     ) -> list[TransitionRecord]:
-        rows = await self.repo.list_transitions(session_ids=session_ids, limit=limit)
+        rows = await self.repo.list_transitions(
+            session_ids=session_ids, limit=limit, user_id=user_id
+        )
         return [to_transition_record(row) for row in rows]
 
     async def build(
@@ -119,12 +126,17 @@ class TrajectoryService:
         *,
         include_incomplete: bool = False,
         only_complete: bool = False,
+        user_id: str | None = None,
     ) -> TrajectoryDataset:
-        """Build the validated dataset, complete sessions only by default."""
+        """Build the validated dataset, complete sessions only by default.
+
+        ``user_id`` restricts the dataset to one principal's transitions, which is
+        what a per-user policy is trained on.
+        """
         candidates = session_ids
         if only_complete and not candidates:
             candidates = await self.repo.completed_session_ids()
-        records = await self.load_records(candidates)
+        records = await self.load_records(candidates, user_id=user_id)
         return build_dataset(records, include_incomplete=include_incomplete)
 
     async def backfill_history(
@@ -132,6 +144,7 @@ class TrajectoryService:
         session_ids: list[str] | None = None,
         *,
         limit: int = 200,
+        user_id: str | None = None,
     ) -> dict[str, Any]:
         """Reconstruct transitions for completed sessions that predate the recorder.
 
@@ -161,7 +174,7 @@ class TrajectoryService:
             # Status-based, not transition-based: historical runs predate
             # transitions entirely, so "has a done transition" can never
             # describe them (that is what completed_session_ids means).
-            completed = set(await self.repo.finished_session_ids())
+            completed = set(await self.repo.finished_session_ids(user_id=user_id))
             with_transitions = set(await self.repo.session_ids_with_transitions())
             candidates = sorted(completed - with_transitions)
 
@@ -174,7 +187,7 @@ class TrajectoryService:
                 skipped.append(session_id)
                 continue
             try:
-                n = await self._backfill_session(session_id)
+                n = await self._backfill_session(session_id, user_id=user_id)
             except Exception as exc:  # noqa: BLE001 — one bad session must not stop the backfill
                 logger.warning(
                     f"Backfill skipped session {session_id}: {type(exc).__name__}: {exc}"
@@ -194,10 +207,16 @@ class TrajectoryService:
             "session_ids": touched,
         }
 
-    async def _backfill_session(self, session_id: str) -> int:
+    async def _backfill_session(
+        self, session_id: str, user_id: str | None = None
+    ) -> int:
         """Reconstruct one session's transitions; returns how many were written."""
         session = await SessionRepository(self.db).get_by_id(session_id)
         if session is None:
+            return 0
+        # An explicitly requested id must still belong to the caller; a foreign
+        # session simply yields nothing.
+        if user_id is not None and session.user_id != user_id:
             return 0
 
         steps = await self._reconstruct_steps(session)
@@ -653,25 +672,26 @@ class TrajectoryService:
         rows = await self.repo.get_by_session(session_id)
         return [to_transition_record(row) for row in rows]
 
-    async def stats(self) -> dict[str, Any]:
-        """Dataset-level stats over everything recorded, without training anything."""
-        dataset = await self.build(include_incomplete=True)
-        counts = await self.dataset_stats_by_source()
-        stats = dataset.stats()
-        stats["recorded_transitions"] = await self.repo.count()
-        stats["sessions_with_transitions"] = len(
-            await self.repo.session_ids_with_transitions()
-        )
-        stats["complete_sessions"] = len(await self.repo.completed_session_ids())
-        stats["by_policy_source"] = counts
-        return stats
+    async def stats(self, user_id: str | None = None) -> dict[str, Any]:
+        """Dataset-level stats without training.
 
-    async def dataset_stats_by_source(self) -> dict[str, int]:
-        records = await self.load_records()
+        ``user_id`` restricts every counter to one principal's runs, so an account
+        sees its own totals instead of the operator's global ones.
+        """
+        dataset = await self.build(include_incomplete=True, user_id=user_id)
+        records = await self.load_records(user_id=user_id)
         counts: dict[str, int] = {}
         for record in records:
             counts[record.policy_source] = counts.get(record.policy_source, 0) + 1
-        return counts
+        stats = dataset.stats()
+        sessions = {record.session_id for record in records}
+        stats["recorded_transitions"] = len(records)
+        stats["sessions_with_transitions"] = len(sessions)
+        stats["complete_sessions"] = len(
+            {record.session_id for record in records if record.done}
+        )
+        stats["by_policy_source"] = counts
+        return stats
 
 
 class PolicyService:
@@ -691,10 +711,18 @@ class PolicyService:
         min_samples: int | None = None,
         name: str = "jev-baseline-shadow",
         activate: bool = True,
+        scope: str = "global",
+        owner_user_id: str | None = None,
     ) -> tuple[RLPolicy | None, TrajectoryDataset, TabularPolicy | None]:
-        """Train on the current dataset and store the result as a new policy row."""
+        """Train on the current dataset and store the result as a new policy row.
+
+        ``scope``/``owner_user_id`` make the same fit serve a per-user model: the
+        dataset is filtered to that owner and the row is stored under them.
+        """
         dataset = await self.trajectories.build(
-            session_ids, include_incomplete=include_incomplete
+            session_ids,
+            include_incomplete=include_incomplete,
+            user_id=owner_user_id,
         )
         if not dataset.records:
             logger.info("RL policy training skipped: the dataset is empty.")
@@ -729,10 +757,12 @@ class PolicyService:
             metrics=policy.describe(),
             notes=(
                 "Offline tabular policy trained from recorded JEV trajectories. "
-                "Used for shadow predictions and evaluation only; JEV remains the "
-                "production decision maker."
+                "A user-scoped policy learns only from its owner's runs; the global "
+                "one learns from every user's runs."
             ),
             active=activate,
+            scope=scope,
+            owner_user_id=owner_user_id,
         )
         if activate:
             await self.repo.set_active(record.id)
@@ -743,13 +773,15 @@ class PolicyService:
         )
         return record, dataset, policy
 
-    async def active_policy(self) -> TabularPolicy | None:
-        """The active policy, or ``None`` when there is nothing usable to load.
+    async def active_policy(
+        self, scope: str = "global", owner_user_id: str | None = None
+    ) -> TabularPolicy | None:
+        """The active policy for a scope, or ``None`` when nothing usable exists.
 
         A missing or unreadable payload is normal (fresh database, older rows) and must
         never raise on the research path — the loop simply runs without shadow data.
         """
-        row = await self.repo.get_active()
+        row = await self.repo.get_active(scope, owner_user_id)
         if row is None:
             return None
         policy = TabularPolicy.from_dict(row.payload)
@@ -759,14 +791,154 @@ class PolicyService:
             )
         return policy
 
-    async def active_policy_row(self) -> RLPolicy | None:
-        return await self.repo.get_active()
+    async def active_policy_row(
+        self, scope: str = "global", owner_user_id: str | None = None
+    ) -> RLPolicy | None:
+        return await self.repo.get_active(scope, owner_user_id)
 
-    async def list_policies(self, limit: int = 50) -> list[RLPolicy]:
-        return await self.repo.list_policies(limit=limit)
+    async def list_policies(
+        self,
+        limit: int = 50,
+        scope: str | None = None,
+        owner_user_id: str | None = None,
+    ) -> list[RLPolicy]:
+        return await self.repo.list_policies(
+            limit=limit, scope=scope, owner_user_id=owner_user_id
+        )
 
-    async def activate(self, policy_id: str) -> RLPolicy | None:
+    async def activate(
+        self, policy_id: str, user_id: str | None = None
+    ) -> RLPolicy | None:
+        """Make a policy active, optionally only if ``user_id`` owns it.
+
+        The global model steers every account's shadow comparison, so an account
+        may only switch its own model; ``user_id=None`` is the operator, who may
+        switch any.
+        """
+        row = await self.repo.get_by_id(policy_id)
+        if row is None:
+            return None
+        if user_id is not None and not (
+            row.scope == "user" and row.owner_user_id == user_id
+        ):
+            return None
         return await self.repo.set_active(policy_id)
+
+    async def learn_from_session(
+        self, session_id: str, *, user_id: str | None = None
+    ) -> dict[str, Any]:
+        """Fold one finished run into this user's policy and the global policy.
+
+        Incremental and idempotent: a ``rl_training_events`` marker per (session,
+        scope, owner) means a retried completion cannot double-count the run. Never
+        raises: training is telemetry for the next run, not part of this one.
+        """
+        from app.config import get_settings
+
+        settings = get_settings()
+        if not settings.RL_ONLINE_TRAINING:
+            return {"trained": [], "reason": "online training disabled"}
+
+        try:
+            records = await TrajectoryService(self.db).load_records(
+                [session_id], limit=settings.RL_DATASET_MAX_TRANSITIONS
+            )
+            if not records:
+                return {"trained": [], "reason": "no transitions recorded"}
+
+            targets: list[tuple[str, str | None]] = [("global", None)]
+            if user_id:
+                targets.insert(0, ("user", user_id))
+
+            trained: list[dict[str, Any]] = []
+            events = TrainingEventRepository(self.db)
+            for scope, owner in targets:
+                if await events.get(session_id, scope, owner) is not None:
+                    continue
+
+                previous = await self.repo.get_active(scope, owner)
+                policy = (
+                    TabularPolicy.from_dict(previous.payload) if previous else None
+                )
+                if policy is None:
+                    policy = TabularPolicy(
+                        shrinkage=settings.RL_POLICY_SHRINKAGE,
+                        min_samples=settings.RL_POLICY_MIN_SAMPLES,
+                        dataset_version=DATASET_VERSION,
+                    )
+                before = policy.samples
+                folded = policy.absorb(records)
+                added = folded.samples - before
+                if added <= 0:
+                    continue
+
+                suffix = "global" if owner is None else f"user-{owner[:8]}"
+                record = await self.repo.create(
+                    name=f"online-{suffix}",
+                    algorithm=ALGORITHM,
+                    version="1.0",
+                    payload=folded.to_dict(),
+                    dataset_version=folded.dataset_version,
+                    dataset_hash=folded.dataset_hash,
+                    baseline="JEV",
+                    samples=folded.samples,
+                    sessions=len(folded.sessions),
+                    metrics=folded.describe(),
+                    notes=(
+                        "Incrementally updated at the end of a research run. "
+                        f"Scope: {scope}; transitions folded: {added}."
+                    ),
+                    active=True,
+                    scope=scope,
+                    owner_user_id=owner,
+                )
+                await self.repo.set_active(record.id)
+                await events.create(
+                    session_id=session_id,
+                    scope=scope,
+                    owner_user_id=owner,
+                )
+                await self.repo.prune_scope(scope, owner, settings.RL_POLICY_HISTORY)
+                trained.append(
+                    {
+                        "scope": scope,
+                        "policy_id": record.id,
+                        "samples": record.samples,
+                        "folded": added,
+                    }
+                )
+
+            await self.db.commit()
+            return {"trained": trained}
+        except Exception as exc:  # noqa: BLE001 — training must never break a run
+            logger.warning(
+                f"Online training skipped for session {session_id} "
+                f"({type(exc).__name__}: {exc})."
+            )
+            return {"trained": [], "error": str(exc)}
+
+    async def select_for_user(
+        self, user_id: str | None
+    ) -> tuple[TabularPolicy | None, str, str | None]:
+        """The model that should advise a user's run, with its scope and row id.
+
+        The per-user model first (it knows this person's runs), then the shared
+        global model for cold start, then nothing. Whether a model is trustworthy
+        is decided once, inside ``predict`` (``fallback`` below ``min_samples``), so
+        this function only chooses which table to ask.
+        """
+        if user_id:
+            row = await self.repo.get_active("user", user_id)
+            if row is not None:
+                policy = TabularPolicy.from_dict(row.payload)
+                if policy is not None:
+                    return policy, "user", row.id
+        row = await self.repo.get_active("global", None)
+        if row is not None:
+            policy = TabularPolicy.from_dict(row.payload)
+            if policy is not None:
+                return policy, "global", row.id
+        return None, "none", None
 
 
 class ShadowService:
@@ -857,22 +1029,24 @@ class EvaluationService:
         max_steps: int | None = None,
         include_incomplete: bool = False,
         persist: bool = True,
+        user_id: str | None = None,
     ) -> EvaluationReport:
         """Evaluate one policy (optionally against JEV) over the stored dataset.
 
         ``dataset_version`` is accepted so a caller can pin an evaluation to the data
         it was trained on; an unsupported value is reported by the caller rather than
-        silently ignored here.
+        silently ignored here. ``user_id`` restricts the replayed dataset and the
+        learned model to one account; ``None`` is the operator's global view.
         """
         dataset = await self.trajectories.build(
-            session_ids, include_incomplete=include_incomplete
+            session_ids, include_incomplete=include_incomplete, user_id=user_id
         )
         baseline_policy = JevPolicy() if baseline == "jev" else None
 
         if policy == "jev":
             report = evaluate(dataset, JevPolicy(), baseline=None, max_steps=max_steps)
         else:
-            learned = await self.policies.active_policy()
+            learned, _scope, _policy_id = await self.policies.select_for_user(user_id)
             if learned is None:
                 logger.info(
                     "RL evaluation requested but no active policy exists; "

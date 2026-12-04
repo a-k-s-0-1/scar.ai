@@ -10,7 +10,11 @@ from typing import Any
 
 from fastapi import APIRouter, Query
 
-from app.api.dependencies import ApiKeyAuth, DbSession
+from app.api.dependencies import (
+    CurrentUser,
+    DbSession,
+    load_authorized_session,
+)
 from app.api.errors import SessionNotFoundError
 from app.api.rate_limit import enforce_rate_limit
 from app.api.schemas.learning import (
@@ -29,7 +33,6 @@ from app.database.models import ResearchTransition, RLPrediction
 from app.database.repository import (
     DecisionRepository,
     PredictionRepository,
-    SessionRepository,
     TransitionRepository,
 )
 from app.services.rl import (
@@ -93,9 +96,11 @@ def _prediction_model(row: RLPrediction) -> ShadowPredictionModel:
     )
 
 
-async def _require_session(session_id: str, db: Any) -> None:
-    if await SessionRepository(db).get_by_id(session_id) is None:
-        raise SessionNotFoundError(session_id)
+async def _require_session(
+    session_id: str, db: Any, auth: CurrentUser
+) -> None:
+    """Refuse a session that does not exist or belongs to another account."""
+    await load_authorized_session(db, session_id, auth)
 
 
 @router.get(
@@ -106,17 +111,17 @@ async def _require_session(session_id: str, db: Any) -> None:
 async def get_session_trajectory(
     session_id: str,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
     limit: int = Query(default=200, ge=1, le=1000),
 ) -> TrajectoryResponse:
     """The session's transitions in iteration order, with rewards and components."""
     enforce_rate_limit(
         "research:read",
-        auth,
+        auth.identifier,
         settings.HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE,
         context={"session_id": session_id},
     )
-    await _require_session(session_id, db)
+    await _require_session(session_id, db, auth)
 
     rows = await TransitionRepository(db).get_by_session(session_id, limit=limit)
     records = [to_transition_record(row) for row in rows]
@@ -144,7 +149,7 @@ async def get_session_trajectory(
 async def get_session_decisions(
     session_id: str,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
 ) -> DecisionInspectorResponse:
     """Join the decision log, the executed transition and the shadow prediction.
 
@@ -155,11 +160,11 @@ async def get_session_decisions(
     """
     enforce_rate_limit(
         "research:read",
-        auth,
+        auth.identifier,
         settings.HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE,
         context={"session_id": session_id},
     )
-    await _require_session(session_id, db)
+    await _require_session(session_id, db, auth)
 
     decisions = await DecisionRepository(db).get_by_session(session_id)
     transitions = {
@@ -239,16 +244,16 @@ async def get_session_decisions(
 async def get_raw_decisions(
     session_id: str,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
 ) -> DecisionsResponse:
     """The unjoined decision rows, for callers that want the original record."""
     enforce_rate_limit(
         "research:read",
-        auth,
+        auth.identifier,
         settings.HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE,
         context={"session_id": session_id},
     )
-    await _require_session(session_id, db)
+    await _require_session(session_id, db, auth)
 
     decisions = await DecisionRepository(db).get_by_session(session_id)
     return DecisionsResponse(
@@ -266,17 +271,17 @@ async def get_raw_decisions(
 async def get_session_predictions(
     session_id: str,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
     limit: int = Query(default=200, ge=1, le=1000),
 ) -> PredictionsResponse:
     """What the offline policy would have done at each step of this run."""
     enforce_rate_limit(
         "research:read",
-        auth,
+        auth.identifier,
         settings.HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE,
         context={"session_id": session_id},
     )
-    await _require_session(session_id, db)
+    await _require_session(session_id, db, auth)
 
     rows = await PredictionRepository(db).get_by_session(session_id, limit=limit)
     disagreements = sum(1 for row in rows if row.disagreement)
@@ -297,15 +302,16 @@ async def get_session_predictions(
 async def get_session_state(
     session_id: str,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
 ) -> StateResponse:
     """The latest formal state, from the recorded trajectory where one exists."""
     enforce_rate_limit(
         "research:read",
-        auth,
+        auth.identifier,
         settings.HTTP_RATE_LIMIT_REQUESTS_PER_MINUTE,
         context={"session_id": session_id},
     )
+    await _require_session(session_id, db, auth)
 
     transitions = await TransitionRepository(db).get_by_session(session_id)
     state = await build_state_from_db(session_id, db)

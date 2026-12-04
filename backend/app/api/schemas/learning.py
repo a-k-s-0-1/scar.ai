@@ -255,6 +255,8 @@ class PolicyModel(BaseModel):
     dataset_version: str | None = None
     dataset_hash: str | None = None
     baseline: str
+    scope: str = "global"
+    owner_user_id: str | None = None
     samples: int
     sessions: int
     active: bool
@@ -262,6 +264,26 @@ class PolicyModel(BaseModel):
     notes: str | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+
+
+class LearningStatusResponse(BaseModel):
+    """What the caller's model has learnt, next to the shared global model."""
+
+    decision_mode: str
+    online_training: bool
+    min_samples: int
+    support_threshold: int
+    own_policy: PolicyModel | None = None
+    own_source: str = Field(
+        default="none",
+        description="'user' when the run is advised by its own model, "
+        "'global' for the shared cold-start model, 'none' for JEV only",
+    )
+    global_policy: PolicyModel | None = None
+    own_samples: int = 0
+    global_samples: int = 0
+    own_sessions: int = 0
+    global_sessions: int = 0
 
 
 class DatasetBuildResponse(BaseModel):

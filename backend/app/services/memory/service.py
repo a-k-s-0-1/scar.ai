@@ -137,6 +137,9 @@ class LongTermMemory:
         self,
         provider: EmbeddingProvider | None = None,
         settings: Any = None,
+        user_id: str | None = None,
+        *,
+        all_owners: bool = False,
     ) -> None:
         # Copied rather than held: this service's explicit settings are mutated (tests,
         # and any future per-run override), and mutating the process-wide cached
@@ -144,6 +147,15 @@ class LongTermMemory:
         source = settings or get_settings()
         self.settings = source.model_copy() if hasattr(source, "model_copy") else source
         self.provider = provider or get_embedding_provider(self.settings)
+        #: The principal this store belongs to. ``None`` is the ownerless service
+        #: store (CLI/deployment runs). ``all_owners`` is the operator's cross-owner
+        #: read used by the admin UI, never by an account-facing path.
+        self.user_id = user_id
+        self.all_owners = all_owners
+
+    def _repo(self, db: Any) -> MemoryRepository:
+        """One owner-scoped repository, so no caller can forget the filter."""
+        return MemoryRepository(db, self.user_id, all_owners=self.all_owners)
 
     @property
     def enabled(self) -> bool:
@@ -196,7 +208,7 @@ class LongTermMemory:
         stored: list[MemoryRecord] = []
         try:
             async with get_session_factory()() as db:
-                repo = MemoryRepository(db)
+                repo = self._repo(db)
                 for index, write in enumerate(writes):
                     vector, model = embeddings.get(index, (None, None))
                     importance = (
@@ -239,7 +251,7 @@ class LongTermMemory:
         query_vector = await self.provider.embed(query)
 
         async with get_session_factory()() as db:
-            repo = MemoryRepository(db)
+            repo = self._repo(db)
             candidates = [
                 _to_record(item)
                 for item in await repo.candidates(
@@ -278,7 +290,7 @@ class LongTermMemory:
             return {}
 
         async with get_session_factory()() as db:
-            repo = MemoryRepository(db)
+            repo = self._repo(db)
             items = await repo.list_items(kind=MemoryKind.ENTITY.value, limit=limit)
 
         table: dict[str, list[str]] = {}
@@ -298,7 +310,7 @@ class LongTermMemory:
             return set()
 
         async with get_session_factory()() as db:
-            repo = MemoryRepository(db)
+            repo = self._repo(db)
             items = await repo.list_items(
                 kind=MemoryKind.FAILED_QUERY.value, limit=limit
             )
@@ -492,7 +504,7 @@ class LongTermMemory:
 
         try:
             async with get_session_factory()() as db:
-                repo = MemoryRepository(db)
+                repo = self._repo(db)
                 for group in groups[:max_groups]:
                     subject = str(group.get("subject") or "").strip()
                     predicate = str(group.get("predicate") or "").strip()
@@ -590,7 +602,7 @@ class LongTermMemory:
         """
         wanted = set(statuses or ())
         async with get_session_factory()() as db:
-            items = await MemoryRepository(db).list_items(
+            items = await self._repo(db).list_items(
                 kind=MemoryKind.CLAIM.value, limit=max(1, limit)
             )
 
@@ -622,7 +634,7 @@ class LongTermMemory:
     ) -> list[dict[str, Any]]:
         """Everything this run learned, so a finished investigation can show it."""
         async with get_session_factory()() as db:
-            items = await MemoryRepository(db).list_items(limit=max(1, limit))
+            items = await self._repo(db).list_items(limit=max(1, limit))
 
         results: list[dict[str, Any]] = []
         for item in items:
@@ -662,7 +674,7 @@ class LongTermMemory:
         removed_overflow = 0
 
         async with get_session_factory()() as db:
-            repo = MemoryRepository(db)
+            repo = self._repo(db)
             items = await repo.list_items(limit=100_000)
 
             scored = [
@@ -711,14 +723,14 @@ class LongTermMemory:
         self, kind: str | None = None, limit: int = 100, offset: int = 0
     ) -> list[dict]:
         async with get_session_factory()() as db:
-            repo = MemoryRepository(db)
+            repo = self._repo(db)
             items = await repo.list_items(kind=kind, limit=limit, offset=offset)
             return [_to_record(item).to_dict() for item in items]
 
     async def stats(self, now: datetime | None = None) -> dict[str, Any]:
         reference = now or datetime.now(UTC)
         async with get_session_factory()() as db:
-            repo = MemoryRepository(db)
+            repo = self._repo(db)
             counts = await repo.kind_counts()
             items = await repo.list_items(limit=100_000)
 
@@ -743,7 +755,7 @@ class LongTermMemory:
 
     async def forget(self, item_id: str) -> bool:
         async with get_session_factory()() as db:
-            repo = MemoryRepository(db)
+            repo = self._repo(db)
             deleted = await repo.delete(item_id)
             await db.commit()
             return deleted

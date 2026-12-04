@@ -2,8 +2,7 @@
 
 from fastapi import APIRouter, Query, status
 
-from app.api.dependencies import ApiKeyAuth, DbSession
-from app.api.errors import SessionNotFoundError
+from app.api.dependencies import CurrentUser, DbSession, load_authorized_session
 from app.api.schemas.session import SessionListResponse, SessionSummary
 from app.database.repository import SessionRepository
 from app.services.session_manager import SessionManager
@@ -17,13 +16,22 @@ router = APIRouter(prefix="/api/sessions", tags=["Sessions"])
 @router.get("/", response_model=SessionListResponse, include_in_schema=False)
 async def list_sessions(
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
     skip: int = Query(0, ge=0),
     limit: int = Query(20, ge=1, le=100),
 ) -> SessionListResponse:
-    """Retrieve paginated list of research sessions."""
+    """Retrieve paginated list of research sessions.
+
+    A signed-in account only ever lists its own runs. The service identity
+    lists every session, which is what keeps the CLI and the test suite able
+    to read the whole database as before.
+    """
     repo = SessionRepository(db)
-    sessions = await repo.list_sessions(skip=skip, limit=limit)
+    sessions = await repo.list_sessions(
+        skip=skip,
+        limit=limit,
+        user_id=None if auth.is_service else auth.user_id,
+    )
 
     summaries: list[SessionSummary] = []
     for s in sessions:
@@ -57,13 +65,15 @@ async def list_sessions(
 async def delete_session(
     session_id: str,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
 ) -> None:
-    """Permanently delete a research session and cascaded entities."""
+    """Permanently delete a research session and cascaded entities.
+
+    Another account's session answers exactly like a missing one, so the id
+    space cannot be used to discover sessions that are not yours.
+    """
     repo = SessionRepository(db)
-    session = await repo.get_by_id(session_id)
-    if not session:
-        raise SessionNotFoundError(session_id)
+    await load_authorized_session(db, session_id, auth)
 
     await repo.delete(session_id)
     await db.commit()

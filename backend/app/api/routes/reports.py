@@ -4,9 +4,11 @@ from typing import Any
 
 from fastapi import APIRouter
 
-from app.api.dependencies import ApiKeyAuth, DbSession
-from app.api.errors import SessionNotFoundError
-from app.database.repository import SessionRepository
+from app.api.dependencies import (
+    CurrentUser,
+    DbSession,
+    load_authorized_session,
+)
 from app.services.report_generator import ReportGenerator
 
 router = APIRouter(prefix="/api/research", tags=["Reports"])
@@ -19,13 +21,10 @@ router = APIRouter(prefix="/api/research", tags=["Reports"])
 async def get_report(
     session_id: str,
     db: DbSession,
-    auth: ApiKeyAuth,
+    auth: CurrentUser,
 ) -> dict[str, Any]:
     """Retrieve or generate the final executive summary and compiled report."""
-    session_repo = SessionRepository(db)
-    session = await session_repo.get_by_id(session_id)
-    if not session:
-        raise SessionNotFoundError(session_id)
+    session = await load_authorized_session(db, session_id, auth)
 
     # If already compiled and stored in report_data, return it directly
     if session.report_data:

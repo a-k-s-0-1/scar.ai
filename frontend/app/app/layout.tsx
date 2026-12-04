@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import React from "react";
+import { AuthGate } from "@/components/auth/AuthGate";
 
 export const metadata: Metadata = {
   title: "Research Console",
@@ -12,5 +13,7 @@ export default function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return children;
+  // The console needs an account: the gate restores the stored token, then
+  // redirects to /login?next=/app when it does not resolve.
+  return <AuthGate>{children}</AuthGate>;
 }

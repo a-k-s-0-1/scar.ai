@@ -588,6 +588,9 @@ export interface OfflinePolicy {
   dataset_version?: string | null;
   dataset_hash?: string | null;
   baseline: string;
+  /** "user" for this account's own model, "global" for the shared one. */
+  scope: "user" | "global";
+  owner_user_id?: string | null;
   samples: number;
   sessions: number;
   active: boolean;
@@ -617,6 +620,21 @@ export interface DatasetBuildResponse {
 export interface PoliciesResponse {
   total: number;
   policies: OfflinePolicy[];
+}
+
+/** Self-learning status: what this account and the shared model have learnt. */
+export interface LearningStatus {
+  decision_mode: "shadow" | "hybrid";
+  online_training: boolean;
+  min_samples: number;
+  support_threshold: number;
+  own_source: "user" | "global" | "none";
+  own_policy?: OfflinePolicy | null;
+  global_policy?: OfflinePolicy | null;
+  own_samples: number;
+  global_samples: number;
+  own_sessions: number;
+  global_sessions: number;
 }
 
 export interface EvaluationMetrics {
@@ -817,3 +835,119 @@ export interface MemoryPromoteResponse {
   updates: Record<string, number>;
   reason?: string | null;
 }
+
+// ─── Accounts, credits and purchases (subscription.md) ───────────────────
+
+/** The three credit buckets a research depth can spend from. */
+export type CreditBucket = "basic" | "standard" | "deep";
+
+/** Credits are tracked per bucket: basic, standard and deep. */
+export interface CreditBalances {
+  basic: number;
+  standard: number;
+  deep: number;
+}
+
+export interface PackCredits {
+  basic: number;
+  standard: number;
+  deep: number;
+}
+
+export interface Account {
+  id: string;
+  email: string;
+  display_name?: string | null;
+  is_active: boolean;
+  starter_pack_granted: boolean;
+  balances: CreditBalances;
+  created_at: string;
+}
+
+export interface SignupRequest {
+  email: string;
+  password: string;
+  display_name?: string | null;
+}
+
+export interface LoginRequest {
+  email: string;
+  password: string;
+}
+
+export interface AuthSession {
+  token: string;
+  expires_at: string;
+  account: Account;
+}
+
+export interface PackageModel {
+  code: string;
+  name: string;
+  kind: "starter" | "paid" | string;
+  price_paise: number;
+  currency: string;
+  credits: PackCredits;
+  value_paise: number;
+  saving_paise: number;
+  saving_percent: number;
+  purchasable: boolean;
+}
+
+export interface PackagesResponse {
+  packages: PackageModel[];
+  unit_prices: PackCredits;
+  payments_enabled: boolean;
+}
+
+export interface CheckoutStatus {
+  payments_enabled: boolean;
+  provider: string;
+  currency: string;
+  supports_dev_pay: boolean;
+}
+
+export interface CheckoutOrder {
+  provider: string;
+  order_id: string;
+  amount_paise: number;
+  currency: string;
+  key_id?: string | null;
+}
+
+export interface CheckoutResponse {
+  purchase_id: string;
+  package: PackageModel;
+  order: CheckoutOrder;
+  amount_paise: number;
+  currency: string;
+  checkout_ready: boolean;
+}
+
+export interface VerifyPaymentRequest {
+  purchase_id: string;
+  order_id: string;
+  payment_id: string;
+  signature: string;
+}
+
+export interface PurchaseRecord {
+  id: string;
+  package_code: string;
+  provider: string;
+  status: "created" | "paid" | "failed" | string;
+  amount_paise: number;
+  currency: string;
+  credits: PackCredits;
+  provider_order_id: string;
+  created_at: string;
+  paid_at?: string | null;
+  failure_reason?: string | null;
+}
+
+export interface PurchaseResult {
+  purchase: PurchaseRecord;
+  balances: CreditBalances;
+  credits_granted: PackCredits;
+}
+

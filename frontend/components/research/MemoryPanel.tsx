@@ -202,6 +202,22 @@ export function MemoryPanel({ sessionId, className = "" }: MemoryPanelProps) {
         ))}
       </div>
 
+      <p
+        role="note"
+        style={{
+          margin: "0 0 12px",
+          padding: "8px 12px",
+          background: "var(--bg-subtle)",
+          borderRadius: 6,
+          fontSize: "0.78rem",
+          color: "var(--text-secondary)",
+        }}
+      >
+        This memory belongs to your account only. Other users&apos; research is
+        never shown here or used to answer your questions; the shared learning
+        model only uses aggregate step statistics, not anyone&apos;s memory text.
+      </p>
+
       {error && <div style={{ padding: "8px 12px", background: "var(--danger-soft)", borderRadius: 6, color: "var(--danger)", fontSize: "0.82rem", marginBottom: 12 }}>{error}</div>}
       {promoteSuccess && <div style={{ padding: "8px 12px", background: "var(--ok-soft)", borderRadius: 6, color: "var(--ok)", fontSize: "0.82rem", marginBottom: 12 }}>{promoteSuccess}</div>}
       {promoteError && <div style={{ padding: "8px 12px", background: "var(--danger-soft)", borderRadius: 6, color: "var(--danger)", fontSize: "0.82rem", marginBottom: 12 }}>{promoteError}</div>}
@@ -251,7 +267,13 @@ export function MemoryPanel({ sessionId, className = "" }: MemoryPanelProps) {
                       )}
                     </div>
                   </div>
-                  <button type="button" className="btn-secondary" style={{ padding: "3px 8px", fontSize: "0.72rem" }} onClick={() => forget(item.id)}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ padding: "3px 8px", fontSize: "0.72rem", minWidth: 24, minHeight: 24 }}
+                    onClick={() => forget(item.id)}
+                    aria-label={`Forget memory item ${item.text.slice(0, 60)}`}
+                  >
                     <Trash2 size={12} aria-hidden="true" />
                   </button>
                 </div>
@@ -347,7 +369,13 @@ export function MemoryPanel({ sessionId, className = "" }: MemoryPanelProps) {
                       </button>
                     )}
                   </div>
-                  <button type="button" className="btn-secondary" style={{ padding: "3px 8px", fontSize: "0.72rem" }} onClick={() => forget(item.id)}>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    style={{ padding: "3px 8px", fontSize: "0.72rem", minWidth: 24, minHeight: 24 }}
+                    onClick={() => forget(item.id)}
+                    aria-label={`Forget memory item ${item.text.slice(0, 60)}`}
+                  >
                     <Trash2 size={12} aria-hidden="true" />
                   </button>
                 </div>

@@ -1,11 +1,16 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { AlertTriangle, Brain, Play, Search, Sparkles, Zap } from "lucide-react";
-import { startResearch } from "../../lib/api";
+import { isApiError, startResearch } from "../../lib/api";
 import { useDefaultDepth } from "../../lib/preferences";
 import { LinearProgress } from "../ui/Progress";
-import type { DepthLevel, ResearchSession, StartResearchRequest } from "../../lib/types";
+import type {
+  DepthLevel,
+  ResearchSession,
+  StartResearchRequest,
+} from "../../lib/types";
 
 interface ResearchFormProps {
   onStart: (session: ResearchSession) => void;
@@ -52,6 +57,7 @@ export function ResearchForm({ onStart, initialQuestion = "" }: ResearchFormProp
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [charCount, setCharCount] = useState(initialQuestion.length);
+  const [needsCredit, setNeedsCredit] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -72,8 +78,14 @@ export function ResearchForm({ onStart, initialQuestion = "" }: ResearchFormProp
           depth === "shallow" ? 6 : depth === "standard" ? 14 : 30,
       };
       const session = await startResearch(body);
+      setNeedsCredit(false);
       onStart(session);
     } catch (err) {
+      if (isApiError(err) && err.code === "InsufficientCredits") {
+        setNeedsCredit(true);
+        setError(err.message);
+        return;
+      }
       setError(
         err instanceof Error ? err.message : "Failed to start research. Is the backend running?"
       );
@@ -304,7 +316,24 @@ export function ResearchForm({ onStart, initialQuestion = "" }: ResearchFormProp
             }}
           >
             <AlertTriangle size={15} aria-hidden="true" style={{ flexShrink: 0, marginTop: 2 }} />
-            <span>{error}</span>
+            <span>
+              {error}
+              {needsCredit && (
+                <>
+                  {" "}
+                  <Link
+                    href="/pricing"
+                    style={{
+                      color: "var(--danger)",
+                      fontWeight: 700,
+                      whiteSpace: "nowrap",
+                    }}
+                  >
+                    Buy credits
+                  </Link>
+                </>
+              )}
+            </span>
           </div>
         )}
 

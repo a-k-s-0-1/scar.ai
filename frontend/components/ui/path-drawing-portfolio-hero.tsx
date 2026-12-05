@@ -171,7 +171,9 @@ function SvgPathDrawingTextAnimation({
       return;
     }
 
-    el.style.strokeDasharray = `${dashLength} ${dashLength}`;
+    // A gap larger than the whole outline means only one dash is ever
+    // visible, so the reveal can never repeat or leave holes in long curves.
+    el.style.strokeDasharray = `${dashLength} 100000`;
     el.style.strokeDashoffset = String(dashLength);
 
     const drawMs = Math.max(0.8, durationSec) * 1000;
@@ -185,10 +187,13 @@ function SvgPathDrawingTextAnimation({
       last = now;
       offset -= unitsPerMs * dt;
       if (offset <= 0) {
-        el.style.strokeDashoffset = "0";
         if (!loop) {
+          // Finish on the true glyph outline, not on the measured dash.
+          el.style.strokeDasharray = "none";
+          el.style.strokeDashoffset = "0";
           return;
         }
+        el.style.strokeDashoffset = "0";
         offset = dashLength;
       }
       el.style.strokeDashoffset = String(offset);

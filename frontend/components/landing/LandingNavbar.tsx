@@ -217,9 +217,8 @@ export function LandingNavbar() {
 
           <Link
             href="/app"
-            className="btn-primary"
+            className="btn-primary landing-launch-btn"
             style={{
-              display: "inline-flex",
               alignItems: "center",
               gap: 8,
               padding: "9px 18px",
@@ -312,6 +311,27 @@ export function LandingNavbar() {
                 </li>
               ))}
             </ul>
+
+            <Link
+              href="/app"
+              onClick={() => setMobileMenuOpen(false)}
+              className="btn-primary"
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
+                gap: 8,
+                minHeight: 44,
+                padding: "10px 18px",
+                fontSize: "0.92rem",
+                fontWeight: 600,
+                textDecoration: "none",
+                borderRadius: 10,
+              }}
+            >
+              <span>Launch Webapp</span>
+              <ArrowRight size={15} aria-hidden="true" />
+            </Link>
 
             <div
               style={{

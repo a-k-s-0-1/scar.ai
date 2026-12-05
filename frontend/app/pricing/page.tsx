@@ -3,7 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ArrowLeft, Check } from "lucide-react";
+import { AlertTriangle, Check } from "lucide-react";
 import {
   devPay,
   getCheckoutStatus,
@@ -15,6 +15,7 @@ import { readToken } from "@/lib/authToken";
 import { creditsLabel, formatPaise } from "@/lib/pricing";
 import { openRazorpayCheckout } from "@/lib/razorpay";
 import DevCheckoutDialog from "@/components/billing/DevCheckoutDialog";
+import { BackButton } from "@/components/ui/BackButton";
 import type {
   CheckoutStatus,
   PackageModel,
@@ -280,22 +281,10 @@ export default function PricingPage() {
   const canBuy = Boolean(catalogue?.payments_enabled);
 
   return (
-    <main className="landing-container" style={{ padding: "40px 0 64px" }}>
-      <Link
-        href="/"
-        style={{
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 6,
-          fontSize: "0.82rem",
-          color: "var(--text-muted)",
-          textDecoration: "none",
-          marginBottom: 28,
-        }}
-      >
-        <ArrowLeft size={14} aria-hidden="true" />
-        Back to SCAR
-      </Link>
+    <main className="landing-container" style={{ paddingTop: 40, paddingBottom: 64 }}>
+      <div style={{ marginBottom: 28 }}>
+        <BackButton fallbackHref="/" label="Back" />
+      </div>
 
       <header style={{ maxWidth: "42em", marginBottom: 28 }}>
         <h1

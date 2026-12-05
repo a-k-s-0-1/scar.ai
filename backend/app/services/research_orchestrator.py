@@ -8,6 +8,7 @@ from typing import Any
 from app.api.errors import SessionBudgetExceededError
 from app.config import get_settings
 from app.database.models import Contradiction
+from app.services.billing.credits import refund_credit
 from app.database.repository import (
     ClaimRepository,
     ContradictionRepository,
@@ -1082,6 +1083,7 @@ class ResearchOrchestrator:
             await s_repo.update_status(
                 self.session_id, status="error", error_message=str(error)
             )
+            await refund_credit(db, reference=self.session_id)
             await db.commit()
 
         await ws_manager.broadcast(

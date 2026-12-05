@@ -93,9 +93,17 @@ async def grant_credits(
 
 
 async def consume_credit(
-    db: AsyncSession, *, account_id: str, depth: str
+    db: AsyncSession,
+    *,
+    account_id: str,
+    depth: str,
+    reference: str | None = None,
 ) -> int | None:
-    """Spend one credit at ``depth``; ``None`` when that bucket is empty."""
+    """Spend one credit at ``depth``; ``None`` when that bucket is empty.
+
+    ``reference`` ties the ledger row to the research session it paid for,
+    so the credit can be returned if that run fails.
+    """
     bucket = bucket_for_research_depth(depth)
     result = await db.execute(
         update(CreditBalance)
@@ -126,7 +134,42 @@ async def consume_credit(
             amount=-1,
             kind="consume",
             balance_after=balance_after,
+            reference=reference,
         )
     )
     await db.flush()
     return balance_after
+
+
+async def refund_credit(db: AsyncSession, *, reference: str) -> bool:
+    """Return the credit spent under ``reference`` to its bucket, once.
+
+    A no-op (returning ``False``) when nothing was spent under that
+    reference or it has already been refunded. The caller commits.
+    """
+    spent = (
+        await db.execute(
+            select(CreditTransaction).where(
+                CreditTransaction.reference == reference,
+                CreditTransaction.kind == "consume",
+            )
+        )
+    ).scalars().first()
+    if spent is None:
+        return False
+    already = await db.scalar(
+        select(CreditTransaction.id).where(
+            CreditTransaction.reference == reference,
+            CreditTransaction.kind == "refund",
+        )
+    )
+    if already is not None:
+        return False
+    await grant_credits(
+        db,
+        account_id=spent.account_id,
+        grants={spent.depth: 1},
+        kind="refund",
+        reference=reference,
+    )
+    return True

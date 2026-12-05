@@ -109,7 +109,10 @@ async def start_research(
 
     if account_id is not None:
         balance = await consume_credit(
-            db, account_id=account_id, depth=payload.depth
+            db,
+            account_id=account_id,
+            depth=payload.depth,
+            reference=session.id,
         )
         if balance is None:
             # No credit at this depth. Drop the provisional session first, so

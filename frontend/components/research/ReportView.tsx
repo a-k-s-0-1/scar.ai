@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { buildReportPdf, downloadBlob, reportPdfFilename } from "@/lib/pdf";
 import type { ResearchReport } from "@/lib/types";
+import { sanitizeExternalUrl } from "@/lib/sanitize";
 
 const EVIDENCE_PREVIEW_COUNT = 15;
 /** Mirrors the backend's MAX_SYNTHESIS_RETRIES. */
@@ -1131,7 +1132,7 @@ export function ReportView({
                 </span>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <a
-                    href={source.url}
+                    href={sanitizeExternalUrl(source.url)}
                     target="_blank"
                     rel="noopener noreferrer"
                     style={{

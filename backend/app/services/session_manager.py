@@ -3,7 +3,7 @@
 from datetime import datetime, UTC
 from typing import Any, cast
 
-from sqlalchemy import CursorResult, update
+from sqlalchemy import CursorResult, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database.models import ResearchSession
@@ -12,6 +12,7 @@ from app.database.repository import (
     SessionRepository,
     SourceRepository,
 )
+from app.services.billing.credits import refund_credit
 from app.utils.logger import logger
 
 
@@ -68,6 +69,15 @@ class SessionManager:
         restarts there is no task behind a 'running' session: without this it
         would stay 'running' forever and the UI would show phantom work.
         """
+        interrupted_ids = list(
+            (
+                await db.execute(
+                    select(ResearchSession.id).where(
+                        ResearchSession.status.in_(("running", "initializing"))
+                    )
+                )
+            ).scalars()
+        )
         result = await db.execute(
             update(ResearchSession)
             .where(ResearchSession.status.in_(("running", "initializing")))
@@ -77,6 +87,9 @@ class SessionManager:
                 completed_at=datetime.now(UTC),
             )
         )
+        # A restart is not the user's fault: return the credit each run spent.
+        for session_id in interrupted_ids:
+            await refund_credit(db, reference=session_id)
         await db.commit()
         # ``execute`` is annotated as returning Result, which has no rowcount; an
         # UPDATE always yields a CursorResult at runtime.

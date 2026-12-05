@@ -16,8 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.errors import InsufficientCreditsError
 from app.database.models import Account, AuthSession, CreditTransaction
 from app.services.auth.service import hash_token
-from app.services.billing.credits import consume_credit, get_balances
+from app.services.billing.credits import (
+    consume_credit,
+    get_balances,
+    refund_credit,
+)
 from app.services.billing.packages import ensure_package_catalog
+from app.services.session_manager import SessionManager
 
 SERVICE_HEADERS = {"X-API-Key": "dev_api_key_jev_ikf_2026"}
 QUESTION = "Does the credit ledger refuse a second start with no balance left?"
@@ -230,6 +235,60 @@ async def test_a_consumed_credit_is_never_reused(
 
     balances = await get_balances(db_session, account_id)
     assert balances["basic"] == 0
+    assert balances["standard"] == 1
+
+
+async def test_a_failed_run_returns_its_credit_exactly_once(
+    db_session: AsyncSession, client: AsyncClient, catalogue: None
+) -> None:
+    """A credit is returned under its session id, and only once."""
+    body = await signup(client)
+    account_id = body["account"]["id"]
+    session = await SessionManager.create_session(
+        question=QUESTION, depth="shallow", db=db_session
+    )
+    assert (
+        await consume_credit(
+            db_session, account_id=account_id, depth="shallow", reference=session.id
+        )
+        == 2
+    )
+
+    assert await refund_credit(db_session, reference=session.id) is True
+    assert await refund_credit(db_session, reference=session.id) is False
+    assert await refund_credit(db_session, reference="never-spent") is False
+    await db_session.commit()
+
+    balances = await get_balances(db_session, account_id)
+    assert balances["basic"] == 3
+    refunds = (
+        await db_session.execute(
+            select(CreditTransaction).where(CreditTransaction.kind == "refund")
+        )
+    ).scalars().all()
+    assert len(refunds) == 1
+    assert refunds[0].reference == session.id
+    assert refunds[0].amount == 1
+
+
+async def test_a_run_interrupted_by_a_restart_returns_its_credit(
+    db_session: AsyncSession, client: AsyncClient, catalogue: None
+) -> None:
+    """Reconciling a run the restart cut short gives its credit back."""
+    body = await signup(client)
+    account_id = body["account"]["id"]
+    session = await SessionManager.create_session(
+        question=QUESTION, depth="standard", db=db_session
+    )
+    session.status = "running"
+    await consume_credit(
+        db_session, account_id=account_id, depth="standard", reference=session.id
+    )
+    await db_session.commit()
+
+    assert await SessionManager.reconcile_interrupted_sessions(db_session) == 1
+
+    balances = await get_balances(db_session, account_id)
     assert balances["standard"] == 1
 
 

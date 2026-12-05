@@ -12,6 +12,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Menu, Sparkles } from "lucide-react";
 import { ResearchForm } from "@/components/research/ResearchForm";
+import { BackButton } from "@/components/ui/BackButton";
 import { AccountMenu } from "@/components/billing/AccountMenu";
 import { ResearchDashboard } from "@/components/research/ResearchDashboard";
 import { EvaluationDashboard } from "@/components/research/EvaluationDashboard";
@@ -19,6 +20,7 @@ import { MemoryPanel } from "@/components/research/MemoryPanel";
 import { Sidebar, type AppView } from "@/components/layout/Sidebar";
 import { SettingsPanel } from "@/components/panels/SettingsPanel";
 import { AboutPanel } from "@/components/panels/AboutPanel";
+import { getSession } from "@/lib/api";
 import { useResearchSocket } from "@/lib/useResearchSocket";
 import {
   clearActiveSession,
@@ -37,6 +39,49 @@ const VIEW_TITLES: Record<AppView, string> = {
   about: "About",
 };
 
+const APP_VIEWS: readonly AppView[] = [
+  "home",
+  "research",
+  "evaluation",
+  "memory",
+  "settings",
+  "about",
+];
+
+// The view and open investigation live in the URL so browser Back, Forward and
+// reload all land on the same screen.
+function appHref(view: AppView, sessionId?: string | null): string {
+  const params = new URLSearchParams();
+  if (view !== "home") params.set("view", view);
+  if (view === "research" && sessionId) params.set("session", sessionId);
+  const query = params.toString();
+  return query ? `/app?${query}` : "/app";
+}
+
+function readAppRoute(): { view: AppView; sessionId: string | null } {
+  const params = new URLSearchParams(window.location.search);
+  const sessionId = params.get("session");
+  const requested = params.get("view") as AppView | null;
+  const view = APP_VIEWS.includes(requested as AppView)
+    ? (requested as AppView)
+    : sessionId
+      ? "research"
+      : "home";
+  return { view, sessionId };
+}
+
+// Passing null data lets Next.js's patched history methods copy its internal
+// router state onto the entry. Writing custom state would otherwise make Back
+// trigger a full page reload.
+function pushAppHref(href: string) {
+  const current = `${window.location.pathname}${window.location.search}`;
+  if (current !== href) window.history.pushState(null, "", href);
+}
+
+function replaceAppHref(href: string) {
+  window.history.replaceState(null, "", href);
+}
+
 function ResearchConsoleInner() {
   const searchParams = useSearchParams();
   const initialQuery = useMemo(() => {
@@ -44,8 +89,13 @@ function ResearchConsoleInner() {
     return sanitizeSearchQuery(raw);
   }, [searchParams]);
 
-  const [view, setView] = useState<AppView>("home");
+  const [view, setView] = useState<AppView>(() => {
+    const requested = searchParams.get("view") as AppView | null;
+    if (APP_VIEWS.includes(requested as AppView)) return requested as AppView;
+    return searchParams.get("session") ? "research" : "home";
+  });
   const [session, setSession] = useState<ResearchSession | null>(null);
+  const sessionIdRef = useRef<string | null>(null);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [navOpen, setNavOpen] = useState(false);
   const [navCollapsed, setNavCollapsed] = useState(false);
@@ -53,27 +103,7 @@ function ResearchConsoleInner() {
   const { messages, activity, isConnected, connect, disconnect } =
     useResearchSocket();
 
-  // A reload mid-run lands back on the investigation instead of the home form.
-  // The restore runs once, on mount, and is deferred a tick so hydration has
-  // finished and the effect does not trigger a second synchronous render.
   const restoredRef = useRef(false);
-  useEffect(() => {
-    const handle = window.setTimeout(() => {
-      // The guard is set inside the callback, not before it: React runs effects
-      // twice in development, and the first run's cleanup cancels its timer, so
-      // a guard set on mount would swallow the restore entirely.
-      if (restoredRef.current) return;
-      restoredRef.current = true;
-      const stored = loadActiveSession();
-      if (!stored) return;
-      setSession(stored);
-      setView("research");
-      if (stored.status === "running" || stored.status === "initializing") {
-        connect(stored.id);
-      }
-    }, 0);
-    return () => window.clearTimeout(handle);
-  }, [connect]);
 
   // The pointer is only worth keeping while the run can still be resumed.
   useEffect(() => {
@@ -102,22 +132,9 @@ function ResearchConsoleInner() {
     else setNavCollapsed(true);
   }, []);
 
-  const navigate = useCallback(
-    (next: AppView) => {
-      setNavOpen(false);
-      setView(next);
-      if (next === "home") {
-        disconnect();
-        clearActiveSession();
-        setSession(null);
-        setRefreshTrigger((prev) => prev + 1);
-      }
-    },
-    [disconnect]
-  );
-
   const handleResearchStart = useCallback(
     (newSession: ResearchSession) => {
+      pushAppHref(appHref("research", newSession.id));
       saveActiveSession(newSession);
       setSession(newSession);
       setView("research");
@@ -146,6 +163,114 @@ function ResearchConsoleInner() {
     [connect, disconnect]
   );
 
+  useEffect(() => {
+    sessionIdRef.current = session?.id ?? null;
+  }, [session]);
+
+  // Shows a session by id, typically after Back/Forward or a reload. Results
+  // for an id the user has already navigated away from are discarded.
+  const openSessionById = useCallback(
+    (sessionId: string) => {
+      getSession(sessionId)
+        .then((fetched) => {
+          if (readAppRoute().sessionId !== sessionId) return;
+          handleSelectSession(fetched);
+        })
+        .catch(() => {
+          if (readAppRoute().sessionId !== sessionId) return;
+          replaceAppHref(appHref("research"));
+          setSession(null);
+        });
+    },
+    [handleSelectSession]
+  );
+
+  // Applies a view/session pair without touching history. Used by in-app
+  // navigation (after pushing), popstate, and the initial restore.
+  const applyRoute = useCallback(
+    (nextView: AppView, sessionId: string | null) => {
+      setNavOpen(false);
+      if (nextView === "home") {
+        disconnect();
+        clearActiveSession();
+        setSession(null);
+        setRefreshTrigger((prev) => prev + 1);
+        setView("home");
+        return;
+      }
+      setView(nextView);
+      if (
+        nextView === "research" &&
+        sessionId &&
+        sessionId !== sessionIdRef.current
+      ) {
+        openSessionById(sessionId);
+      }
+    },
+    [disconnect, openSessionById]
+  );
+
+  const navigate = useCallback(
+    (next: AppView) => {
+      pushAppHref(appHref(next, sessionIdRef.current));
+      applyRoute(next, next === "research" ? sessionIdRef.current : null);
+    },
+    [applyRoute]
+  );
+
+  const selectSession = useCallback(
+    (selected: ResearchSession) => {
+      pushAppHref(appHref("research", selected.id));
+      handleSelectSession(selected);
+    },
+    [handleSelectSession]
+  );
+
+  // A reload mid-run lands back on the investigation instead of the home form.
+  // The restore runs once, on mount, and is deferred a tick so hydration has
+  // finished and the effect does not trigger a second synchronous render.
+  useEffect(() => {
+    const handle = window.setTimeout(() => {
+      // The guard is set inside the callback, not before it: React runs effects
+      // twice in development, and the first run's cleanup cancels its timer, so
+      // a guard set on mount would swallow the restore entirely.
+      if (restoredRef.current) return;
+      restoredRef.current = true;
+      const stored = loadActiveSession();
+      let target = readAppRoute();
+      // A bare /app after a reload resumes the stored run, as before.
+      if (stored && target.view === "home" && !target.sessionId) {
+        target = { view: "research", sessionId: stored.id };
+        replaceAppHref(appHref("research", stored.id));
+      }
+      if (stored && target.sessionId === stored.id) {
+        setSession(stored);
+        setView(target.view);
+        if (
+          stored.status === "running" ||
+          stored.status === "initializing"
+        ) {
+          connect(stored.id);
+        }
+        return;
+      }
+      if (target.view !== "home" || target.sessionId) {
+        applyRoute(target.view, target.sessionId);
+      }
+    }, 0);
+    return () => window.clearTimeout(handle);
+  }, [applyRoute, connect]);
+
+  // Browser Back/Forward between in-app views.
+  useEffect(() => {
+    const onPopState = () => {
+      const route = readAppRoute();
+      applyRoute(route.view, route.sessionId);
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [applyRoute]);
+
   return (
     <div
       className={`app-shell${navCollapsed ? " nav-collapsed" : ""}${
@@ -157,7 +282,7 @@ function ResearchConsoleInner() {
         hasSession={session !== null}
         onNavigate={navigate}
         currentSessionId={session?.id}
-        onSelectSession={handleSelectSession}
+        onSelectSession={selectSession}
         refreshTrigger={refreshTrigger}
         open={navOpen}
         onClose={hideMenu}
@@ -165,7 +290,7 @@ function ResearchConsoleInner() {
 
       <div className="app-col">
         <header className="app-header">
-          <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 12, minWidth: 0, flex: 1 }}>
             <button
               type="button"
               className="icon-button menu-button"
@@ -178,8 +303,13 @@ function ResearchConsoleInner() {
               <Menu size={18} aria-hidden="true" />
             </button>
 
-            <div style={{ minWidth: 0 }}>
+            {view !== "home" && (
+              <BackButton fallbackHref="/app" label="Back" compactOnMobile />
+            )}
+
+            <div className="app-header-title">
               <span
+                className="app-header-eyebrow"
                 style={{
                   display: "block",
                   fontSize: "0.66rem",
@@ -225,9 +355,10 @@ function ResearchConsoleInner() {
                 transition: "all 0.15s ease",
               }}
               title="Return to SCAR Overview & Documentation"
+              aria-label="Overview"
             >
               <ArrowLeft size={13} aria-hidden="true" />
-              <span>Overview</span>
+              <span className="app-header-overview-label">Overview</span>
             </Link>
           </div>
         </header>

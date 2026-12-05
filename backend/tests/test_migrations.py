@@ -229,6 +229,36 @@ def test_migration_005_adds_learning_ownership(tmp_path: Path) -> None:
         }
 
 
+def test_migration_006_refuses_a_second_global_fold_for_a_session(tmp_path: Path) -> None:
+    """NULL-owner (global) training rows are unique per session and scope; user rows are not."""
+    database_path = tmp_path / "schema.db"
+    command.upgrade(_config(database_path), "head")
+
+    assert "idx_training_event_global_once" in _indexes(
+        database_path, "rl_training_events"
+    )
+
+    def insert(event_id: str, owner: str | None) -> None:
+        with sqlite3.connect(database_path) as connection:
+            connection.execute(
+                "INSERT INTO rl_training_events "
+                "(id, session_id, scope, owner_user_id, created_at) "
+                "VALUES (?, 'session-1', ?, ?, '2026-12-05T00:00:00+00:00')",
+                (event_id, "global" if owner is None else "user", owner),
+            )
+
+    insert("event-1", None)
+    with pytest.raises(sqlite3.IntegrityError):
+        insert("event-2", None)
+    # A user-scoped fold for the same session is a different row and still allowed.
+    insert("event-3", "user-1")
+
+    command.downgrade(_config(database_path), "005_learning_ownership")
+    assert "idx_training_event_global_once" not in _indexes(
+        database_path, "rl_training_events"
+    )
+
+
 def test_migration_004_matches_the_models_column_for_column(tmp_path: Path) -> None:
     """Every new table must equal ``models.py``, not merely exist."""
     database_path = tmp_path / "schema.db"

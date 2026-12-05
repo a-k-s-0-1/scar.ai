@@ -324,7 +324,7 @@ class KnowledgeEdge(Base):
         nullable=False,
         index=True,
     )
-    relationship_type: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    relationship_type: Mapped[str | None] = mapped_column(Text, nullable=True)
     strength: Mapped[float] = mapped_column(Float, default=0.7, nullable=False)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False
@@ -791,6 +791,16 @@ Index(
     TrainingEvent.scope,
     TrainingEvent.owner_user_id,
     unique=True,
+)
+# NULL owners are distinct in SQL, so the index above does not stop a second global
+# fold. This partial index covers the NULL-owner rows (see migration 006).
+Index(
+    "idx_training_event_global_once",
+    TrainingEvent.session_id,
+    TrainingEvent.scope,
+    unique=True,
+    sqlite_where=TrainingEvent.owner_user_id.is_(None),
+    postgresql_where=TrainingEvent.owner_user_id.is_(None),
 )
 Index(
     "idx_policy_scope_owner_active",

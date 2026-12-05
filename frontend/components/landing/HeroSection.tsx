@@ -60,7 +60,7 @@ export function HeroSection() {
           <div style={{ textAlign: "center", maxWidth: 840, margin: "0 auto" }}>
             {/* Interactive Search Launcher */}
             <div
-              className="landing-card"
+              className="landing-card hero-query-bar"
               style={{
                 padding: "8px 12px",
                 display: "flex",
@@ -74,7 +74,7 @@ export function HeroSection() {
                 boxShadow: "var(--shadow-card)",
               }}
             >
-              <Search size={18} style={{ color: "var(--accent-ink)", flexShrink: 0 }} aria-hidden="true" />
+              <Search size={18} className="hero-query-icon" style={{ color: "var(--accent-ink)", flexShrink: 0 }} aria-hidden="true" />
               <form
                 onSubmit={handleLaunch}
                 style={{
@@ -107,7 +107,7 @@ export function HeroSection() {
                 />
                 <button
                   type="submit"
-                  className="btn-primary"
+                  className="btn-primary hero-query-submit"
                   style={{
                     padding: "10px 18px",
                     fontSize: "0.88rem",

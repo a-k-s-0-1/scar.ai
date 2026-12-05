@@ -219,6 +219,23 @@
     }
   }
 
+  .app-header-title {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .app-header-eyebrow {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  @media (max-width: 639px) {
+    .app-header-overview-label {
+      display: none;
+    }
+  }
+
   .app-main {
     flex: 1;
     display: flex;
@@ -876,6 +893,71 @@
     }
     .landing-mobile-toggle {
       display: none;
+    }
+  }
+
+  /* Launch CTA lives in the drawer on small screens to keep the header within 320px+ */
+  .landing-launch-btn {
+    display: none;
+  }
+  @media (min-width: 640px) {
+    .landing-launch-btn {
+      display: inline-flex;
+    }
+  }
+
+  /* Hero query: submit drops below the input on phones instead of crushing the placeholder */
+  @media (max-width: 479px) {
+    .hero-query-bar {
+      align-items: flex-start !important;
+    }
+    .hero-query-icon {
+      margin-top: 12px;
+    }
+    .hero-query-submit {
+      flex: 1 1 100%;
+      min-height: 44px;
+    }
+  }
+
+  /* Back buttons: an icon-only compact variant on phones keeps the app header
+     room for the title. The aria-label still names the action. */
+  .back-button {
+    gap: 6px;
+    padding: 6px 12px;
+    font-size: 0.8rem;
+    min-height: 32px;
+    white-space: nowrap;
+    flex-shrink: 0;
+  }
+  @media (max-width: 639px) {
+    .back-button[data-compact="true"] {
+      width: 44px;
+      min-height: 44px;
+      padding: 0;
+      justify-content: center;
+    }
+    .back-button[data-compact="true"] .back-button-label {
+      display: none;
+    }
+  }
+
+  /* Touch targets: 44px minimum on coarse pointers (WCAG 2.2 AA 2.5.8) */
+  @media (pointer: coarse) {
+    .icon-button,
+    .nav-item {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
+
+  /* Sign-in / sign-up: stack the facts above the form on phones instead of
+     squeezing the form into a narrow second column (inline grid, hence !important). */
+  @media (max-width: 767px) {
+    .auth-split {
+      grid-template-columns: minmax(0, 1fr) !important;
+      gap: 32px !important;
+      padding: 28px 0 !important;
     }
   }
 

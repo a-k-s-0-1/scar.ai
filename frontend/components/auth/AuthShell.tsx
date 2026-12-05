@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { ArrowLeft, Sparkles } from "lucide-react";
+import { BackButton } from "@/components/ui/BackButton";
 
 // The sign-in and sign-up pages share one layout: what an account is for on
 // the left, the form on the right. Small facts, not a sales page.
@@ -45,6 +46,9 @@ export function AuthShell({
         className="auth-split"
       >
         <section style={{ maxWidth: 460 }}>
+          <div style={{ marginBottom: 20 }}>
+            <BackButton fallbackHref="/" label="Back" />
+          </div>
           <Link
             href="/"
             aria-label="SCAR: Self-Correcting Agent for Research Home"
